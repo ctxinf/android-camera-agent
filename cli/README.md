@@ -50,9 +50,11 @@ zig build -Dtarget=x86_64-macos -Doptimize=ReleaseSafe
 ## Quick start
 
 ```sh
-camera-agent guide                          # built-in quick-start guide
-camera-agent auth discover                  # find devices on the LAN
-camera-agent auth login --host 192.168.1.42 # verify + save config
+camera-agent guide            # built-in quick-start guide
+camera-agent auth login       # interactive: endpoint, username, password
+# …or with parameters (the endpoint is the device base URL; include
+# the device path prefix in it if it has one):
+camera-agent auth login http://100.101.102.158:8080/cam --user admin
 camera-agent status
 camera-agent snapshot
 camera-agent config set --facing front
@@ -63,8 +65,7 @@ camera-agent config set --facing front
 | Command | What it does |
 | --- | --- |
 | `camera-agent guide` | Print the quick-start guide |
-| `camera-agent auth discover [--subnet <cidr>] [--port <n>]` | Scan the LAN (default: this host's /24, port 8080) via `GET /health` and list devices found |
-| `camera-agent auth login [--host <ip[:port]>] [--user <name>] [--pass <pw>] [--port <n>] [--prefix <path>]` | Verify against `/api/status`, then save the config. Password is prompted without echo when `--pass` is omitted |
+| `camera-agent auth login [endpoint] [--user <name>] [--pass <pw>]` | Log in: verify against `/api/status`, then save the config (only on success). Interactive with no arguments; parameters and prompts mix |
 | `camera-agent auth status` | Show saved config and test the connection |
 | `camera-agent auth logout` | Delete the saved config |
 | `camera-agent status` | Device status (`GET /api/status`) |
@@ -74,10 +75,42 @@ camera-agent config set --facing front
 | `camera-agent warmup [--duration <s>]` | Wake the camera (`POST /api/v1/warmup`, default 5s) |
 | `camera-agent version` | Print the CLI version (same as `--version`) |
 
-Global options (before the command): `--host <ip[:port]>`,
-`--port <n>`, `--prefix <path>`. Every command accepts `--help`.
+Global options (before the command): `--endpoint <url>`. Every
+command accepts `--help`.
 
 Exit codes: `0` success, `1` device/connection error, `2` usage error.
+
+## Endpoints
+
+The endpoint is the device's base URL. Requests go to
+`endpoint + path` (e.g. `…/api/status`), so a device path prefix
+belongs in the endpoint itself:
+
+| Form | Meaning |
+| --- | --- |
+| `http://100.101.102.158:8080` | plain device |
+| `http://100.101.102.158:8080/cam` | device with path prefix `/cam` |
+| `https://100.101.102.158:8443/cam` | behind a TLS proxy |
+| `100.101.102.158:8080/cam` | scheme defaults to `http` |
+| `100.101.102.158` | port defaults to `8080` |
+| `http://admin:secret@100.101.102.158:8080` | credentials in the URL |
+
+Trailing slashes are dropped; query strings and fragments are
+rejected (an endpoint is a base URL, not a full request URL).
+
+`auth login` accepts parameters and interactive prompts in any mix:
+
+```sh
+camera-agent auth login                                     # prompts: Endpoint, Username, Password
+camera-agent auth login http://100.101.102.158:8080 --user admin --pass secret   # no prompts
+camera-agent auth login http://100.101.102.158:8080 --user admin                 # prompts for the password
+camera-agent auth login http://100.101.102.158:8080                             # no-auth device: direct
+```
+
+The password prompt never echoes. A `401` with credentials missing
+prompts once in a terminal; in scripts it fails with a hint to pass
+`--user`/`--pass`. The config is written only after a successful
+`/api/status` check.
 
 ## Configuration
 
@@ -85,31 +118,28 @@ Exit codes: `0` success, `1` device/connection error, `2` usage error.
 
 ```json
 {
-  "host": "192.168.1.42",
-  "port": 8080,
+  "endpoint": "http://100.101.102.158:8080/cam",
   "user": "admin",
-  "pass": "…",
-  "prefix": ""
+  "pass": "…"
 }
 ```
 
-Resolution order: global flags > environment > config file >
-defaults (port 8080, no prefix, no credentials). Environment
-variables: `CAMERA_AGENT_HOST` (may include `:port`), `CAMERA_AGENT_PORT`,
-`CAMERA_AGENT_USER`, `CAMERA_AGENT_PASS`, `CAMERA_AGENT_PREFIX`.
+Resolution order: global flags > environment > config file.
+Environment variables: `CAMERA_AGENT_ENDPOINT`, `CAMERA_AGENT_USER`,
+`CAMERA_AGENT_PASS`.
+
+Configs written by older versions (`host`/`port`/`prefix` fields)
+are migrated on read: they are composed into an endpoint and keep
+working; the next `auth login` rewrites the file in the new format.
 
 Authentication is HTTP Basic Auth, matching the app's optional
-credentials. Devices without credentials work with no user/pass.
-
-Discovery probes each host with short timeouts (300ms connect on
-Linux/macOS) and at most 32 concurrent workers. Subnets are limited
-to /16../32 to keep scans restrained; `--subnet 127.0.0.1/32` probes
-a single host.
+credentials. Devices without credentials work with no user/pass
+(leave the username empty at the prompt, or pass `--user ""`).
 
 ## Design reference
 
 The command layout — a built-in `guide` plus an `auth` group with
-`discover` / `login` / `status` / `logout` — is inspired by
+`login` / `status` / `logout` — is inspired by
 [balloob/home-assistant-build-cli](https://github.com/balloob/home-assistant-build-cli)
 (Apache-2.0). The implementation here is original Zig written for
 this project; no code was copied.

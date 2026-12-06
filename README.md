@@ -36,7 +36,7 @@ Install, grant camera permission, and use the connection URLs shown in the app. 
 
 ## CLI
 
-[`camera-agent`](cli/README.md) is a small cross-platform command line client (Zig, in [`cli/`](cli/)) for the device HTTP API: discover devices, check status, grab snapshots, and switch lenses from a terminal or script. It ships in the same release and version as the app. Install it with one line, then start with `camera-agent guide`:
+[`camera-agent`](cli/README.md) is a small cross-platform command line client (Zig, in [`cli/`](cli/)) for the device HTTP API: log in to a device by its endpoint URL, check status, grab snapshots, and switch lenses from a terminal or script. It ships in the same release and version as the app. Install it with one line, then start with `camera-agent guide`:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ctxinf/android-camera-agent/main/install-cli.sh | sh

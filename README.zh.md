@@ -36,7 +36,7 @@
 
 ## 命令行工具
 
-[`camera-agent`](cli/README.md) 是设备 HTTP 接口的跨平台命令行客户端（Zig 实现，见 [`cli/`](cli/)）：发现设备、看状态、抓快照、切换镜头。与 app 同版同 Release 发布。一行安装后跑 `camera-agent guide` 上手：
+[`camera-agent`](cli/README.md) 是设备 HTTP 接口的跨平台命令行客户端（Zig 实现，见 [`cli/`](cli/)）：用设备 endpoint 登录、看状态、抓快照、切换镜头。与 app 同版同 Release 发布。一行安装后跑 `camera-agent guide` 上手：
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ctxinf/android-camera-agent/main/install-cli.sh | sh
