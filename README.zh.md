@@ -34,6 +34,10 @@
 
 安装并授予相机权限，按应用显示的连接地址访问。[配置与接入步骤 →](DETAIL.zh.md)
 
+## 命令行工具
+
+[`camera-agent`](cli/README.md) 是设备 HTTP 接口的跨平台命令行客户端（Zig 实现，见 [`cli/`](cli/)）：发现设备、看状态、抓快照、切换镜头。先跑 `camera-agent guide` 上手。
+
 ## 和常见应用的区别
 
 | | Camera Agent | DroidCam（Classic） | Android IP Camera |

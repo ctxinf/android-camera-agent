@@ -34,6 +34,10 @@ Get an APK from [GitHub Releases](https://github.com/ctxinf/android-camera-agent
 
 Install, grant camera permission, and use the connection URLs shown in the app. [Setup and integrations →](DETAIL.md)
 
+## CLI
+
+[`camera-agent`](cli/README.md) is a small cross-platform command line client (Zig, in [`cli/`](cli/)) for the device HTTP API: discover devices, check status, grab snapshots, and switch lenses from a terminal or script. Start with `camera-agent guide`.
+
 ## Compared with
 
 | | Camera Agent | DroidCam (Classic) | Android IP Camera |
