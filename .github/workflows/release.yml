@@ -1,4 +1,4 @@
-name: Release APKs
+name: Release
 
 on:
   push:
@@ -64,12 +64,11 @@ jobs:
             (cd "$project" && bash ./gradlew --no-daemon testReleaseUnitTest assembleRelease)
           done
           mkdir -p dist
-          cp android-8.0-camera-agent/app/build/outputs/apk/release/app-release.apk "dist/camera-agent-android8-${GITHUB_REF_NAME}.apk"
-          cp android-4.0-camera-agent/android/app/build/outputs/apk/release/app-release.apk "dist/camera-agent-android4-${GITHUB_REF_NAME}.apk"
+          cp android-8.0-camera-agent/app/build/outputs/apk/release/app-release.apk "dist/camera-agent-android-${GITHUB_REF_NAME}.apk"
+          cp android-4.0-camera-agent/android/app/build/outputs/apk/release/app-release.apk "dist/camera-agent-android-legacy-${GITHUB_REF_NAME}.apk"
           for apk in dist/*.apk; do
             "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
           done
-          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
           name: release-apks
@@ -80,8 +79,61 @@ jobs:
         run: |
           if [[ -n "${SIGNING_DIR:-}" ]]; then rm -rf -- "$SIGNING_DIR"; fi
 
+  cli:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check tag, version.properties and CLI version agree
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag_version="${GITHUB_REF_NAME#v}"
+          props_version="$(grep '^versionName=' version.properties | cut -d= -f2)"
+          zon_version="$(grep -oE '\.version = "[^"]+"' cli/build.zig.zon | head -n 1 | sed 's/.*"\(.*\)"/\1/')"
+          echo "tag=$tag_version version.properties=$props_version cli/build.zig.zon=$zon_version"
+          [ "$tag_version" = "$props_version" ] || { echo "Tag $GITHUB_REF_NAME does not match version.properties $props_version"; exit 1; }
+          [ "$zon_version" = "$props_version" ] || { echo "cli/build.zig.zon version $zon_version does not match version.properties $props_version"; exit 1; }
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.15.2
+
+      - name: Build and package all targets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          build_one() {
+            target="$1"; asset="$2"; bin="$3"
+            (cd cli && zig build -Dtarget="$target" -Doptimize=ReleaseSafe --prefix "zig-out-$target")
+            stage="dist/stage-$asset"
+            mkdir -p "$stage"
+            cp "cli/zig-out-$target/bin/$bin" "$stage/"
+            cp cli/README.md "$stage/"
+            case "$asset" in
+              *.zip) (cd "$stage" && zip -q "../$asset" "$bin" README.md) ;;
+              *) tar -czf "dist/$asset" -C "$stage" "$bin" README.md ;;
+            esac
+            rm -rf "$stage"
+          }
+          build_one x86_64-linux-gnu  camera-agent-linux-x86_64.tar.gz   camera-agent
+          build_one aarch64-linux-gnu camera-agent-linux-aarch64.tar.gz  camera-agent
+          build_one x86_64-macos      camera-agent-macos-x86_64.tar.gz   camera-agent
+          build_one aarch64-macos     camera-agent-macos-aarch64.tar.gz  camera-agent
+          build_one x86_64-windows-gnu camera-agent-windows-x86_64.zip   camera-agent.exe
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-cli
+          path: dist/*
+          if-no-files-found: error
+
   release:
-    needs: build
+    needs: [build, cli]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -91,6 +143,10 @@ jobs:
         with:
           name: release-apks
           path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-cli
+          path: dist
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -99,6 +155,41 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          (cd dist && sha256sum camera-agent-* > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          cat > release-notes.md <<EOF
+          ## ⚠️ Package name changed in v1.1.0 — uninstall the old app first
+
+          The app package name is now \`app.camera.agent\` (legacy: \`app.camera.agent.legacy\`). Upgrading from 1.0.x or older **cannot be installed as an update over the old app**: uninstall the old version first, then install this one. Upgrading from v1.1.0 works as a normal update.
+
+          应用包名已变更为 \`app.camera.agent\`（Legacy 版为 \`app.camera.agent.legacy\`）。从 1.0.x 或更早版本升级无法覆盖旧版，请先卸载旧版后再安装；从 v1.1.0 升级可直接覆盖。
+
+          ## One release for app and CLI
+
+          Starting with this release the Android app and the \`camera-agent\` CLI share one version and one release: the CLI below is version $TAG, matching the APKs.
+
+          ### Install the CLI
+
+          \`\`\`sh
+          curl -fsSL https://raw.githubusercontent.com/ctxinf/android-camera-agent/main/install-cli.sh | sh
+          \`\`\`
+
+          Or download the CLI asset for your platform below, verify it against \`SHA256SUMS.txt\`, extract, and put \`camera-agent\` on your PATH. Start with \`camera-agent guide\`.
+
+          ### Assets
+
+          | Asset | What |
+          | --- | --- |
+          | \`camera-agent-android-$TAG.apk\` | Android app (Android 8.0+) |
+          | \`camera-agent-android-legacy-$TAG.apk\` | Android app, Legacy (Android 4.0+) |
+          | \`camera-agent-linux-x86_64.tar.gz\` | CLI, Linux x86_64 |
+          | \`camera-agent-linux-aarch64.tar.gz\` | CLI, Linux aarch64 |
+          | \`camera-agent-macos-x86_64.tar.gz\` | CLI, macOS x86_64 (Intel) |
+          | \`camera-agent-macos-aarch64.tar.gz\` | CLI, macOS aarch64 (Apple silicon) |
+          | \`camera-agent-windows-x86_64.zip\` | CLI, Windows x86_64 |
+          | \`SHA256SUMS.txt\` | SHA-256 checksums for all assets |
+
+          **Full Changelog**: https://github.com/ctxinf/android-camera-agent/compare/v1.1.0...$TAG
+          EOF
           options=()
           if [[ "$TAG" == *-* ]]; then options+=(--prerelease); fi
-          gh release create "$TAG" dist/* --verify-tag --title "$TAG" --generate-notes "${options[@]}"
+          gh release create "$TAG" dist/* --verify-tag --title "$TAG" --notes-file release-notes.md "${options[@]}"

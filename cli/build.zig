@@ -1,12 +1,33 @@
 const std = @import("std");
 const zon = @import("build.zig.zon");
 
+/// The CLI ships in the same release and version as the app, so the
+/// single source of truth is ../version.properties (versionName).
+/// When cli/ is built standalone without the parent file, fall back
+/// to the version in build.zig.zon and say so.
+fn resolveVersion(b: *std.Build) []const u8 {
+    const content = std.fs.cwd().readFileAlloc(b.allocator, "../version.properties", 4096) catch {
+        std.debug.print("warning: ../version.properties not found; falling back to build.zig.zon version {s}\n", .{zon.version});
+        return zon.version;
+    };
+    var lines = std.mem.splitScalar(u8, content, '\n');
+    while (lines.next()) |line| {
+        const trimmed = std.mem.trim(u8, line, " \t\r");
+        if (std.mem.startsWith(u8, trimmed, "versionName=")) {
+            const value = std.mem.trim(u8, trimmed["versionName=".len..], " \t\r");
+            if (value.len > 0) return value;
+        }
+    }
+    std.debug.print("warning: versionName not found in ../version.properties; falling back to build.zig.zon version {s}\n", .{zon.version});
+    return zon.version;
+}
+
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
 
     const options = b.addOptions();
-    options.addOption([]const u8, "version", zon.version);
+    options.addOption([]const u8, "version", resolveVersion(b));
 
     const exe = b.addExecutable(.{
         .name = "camera-agent",

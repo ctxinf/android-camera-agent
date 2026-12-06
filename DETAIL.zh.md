@@ -12,8 +12,8 @@
 
 | 版本 | 系统要求 | APK 文件名 | 相机实现 |
 | --- | --- | --- | --- |
-| Android 8.0+ 版 | Android 8.0 及以上 | `camera-agent-android8-<tag>.apk` | Camera2 |
-| Legacy 版 | Android 4.0 及以上 | `camera-agent-android4-<tag>.apk` | Camera1 |
+| Android 8.0+ 版 | Android 8.0 及以上 | `camera-agent-android-<tag>.apk` | Camera2 |
+| Legacy 版 | Android 4.0 及以上 | `camera-agent-android-legacy-<tag>.apk` | Camera1 |
 
 手机支持时优先选 8.0+ 版。两版均为安卓原生应用，包名不同，可以同时安装；如果在同一台手机上同时运行，需要使用不同的 HTTP 端口。
 

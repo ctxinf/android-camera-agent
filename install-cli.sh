@@ -5,8 +5,9 @@
 #   curl -fsSL https://raw.githubusercontent.com/ctxinf/android-camera-agent/main/install-cli.sh | sh
 #
 # Environment:
-#   CAMERA_AGENT_VERSION   CLI release tag to install, e.g. cli-v0.1.0 or 0.1.0
-#                          (default: latest cli-v* release)
+#   CAMERA_AGENT_VERSION   release version to install, e.g. v1.1.1 or 1.1.1
+#                          (default: latest release; the CLI ships in the
+#                          same release and version as the app)
 #   CAMERA_AGENT_REPO      GitHub repo "owner/name" (default: ctxinf/android-camera-agent)
 #   INSTALL_DIR            install directory (default: $HOME/.local/bin)
 set -eu
@@ -72,16 +73,18 @@ trap 'rm -rf "$tmp"' EXIT INT TERM
 if [ -n "${CAMERA_AGENT_VERSION:-}" ]; then
   tag="$CAMERA_AGENT_VERSION"
   case "$tag" in
-    cli-v*) ;;
-    v*) tag="cli-$tag" ;;
-    *) tag="cli-v$tag" ;;
+    cli-v*) tag="v${tag#cli-v}" ;;
+    v*) ;;
+    *) tag="v$tag" ;;
   esac
 else
-  say "Looking up the latest CLI release in $REPO ..."
+  say "Looking up the latest release in $REPO ..."
   list_json="$tmp/releases.json"
   fetch_stdout "$API_BASE/releases" > "$list_json" || die "could not query $API_BASE/releases"
-  tag="$(grep -o '"tag_name"[[:space:]]*:[[:space:]]*"cli-v[^"]*"' "$list_json" | head -n 1 | sed 's/.*"\([^"]*\)"$/\1/')"
-  [ -n "$tag" ] || die "no cli-v* release found in $REPO"
+  # First v<digit> tag in the list (newest first); app and CLI share
+  # one release line, so this is also the latest CLI release.
+  tag="$(grep -o '"tag_name"[[:space:]]*:[[:space:]]*"v[0-9][^"]*"' "$list_json" | head -n 1 | sed 's/.*"\([^"]*\)"$/\1/')"
+  [ -n "$tag" ] || die "no v* release found in $REPO"
 fi
 say "Version: $tag"
 

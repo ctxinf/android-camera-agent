@@ -12,8 +12,8 @@ Download an APK from [GitHub Releases](https://github.com/ctxinf/android-camera-
 
 | Version | Android | APK filename | Camera backend |
 | --- | --- | --- | --- |
-| Android 8.0+ | 8.0 and newer | `camera-agent-android8-<tag>.apk` | Camera2 |
-| Legacy | 4.0 and newer | `camera-agent-android4-<tag>.apk` | Camera1 |
+| Android 8.0+ | 8.0 and newer | `camera-agent-android-<tag>.apk` | Camera2 |
+| Legacy | 4.0 and newer | `camera-agent-android-legacy-<tag>.apk` | Camera1 |
 
 Choose the 8.0+ version when your phone supports it. The two versions are native Android apps with different package IDs and can be installed side by side. Their HTTP ports must differ if both run on the same phone.
 

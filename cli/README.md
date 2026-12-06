@@ -9,24 +9,28 @@ Pure Zig (std only), zero external dependencies.
 
 ## Install
 
+The CLI ships in the same release and version as the Android app.
 One line (Linux, macOS, Windows/MSYS2; detects your platform,
-downloads the latest CLI release, verifies its SHA-256, and installs
+downloads the latest release, verifies its SHA-256, and installs
 to `~/.local/bin`):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ctxinf/android-camera-agent/main/install-cli.sh | sh
 ```
 
-Options via environment: `CAMERA_AGENT_VERSION=cli-v0.1.0` pins a
+Options via environment: `CAMERA_AGENT_VERSION=v1.1.1` pins a
 version, `INSTALL_DIR=/usr/local/bin` changes the install directory.
 Manual downloads are on the
 [Releases page](https://github.com/ctxinf/android-camera-agent/releases)
-(assets named `camera-agent-<os>-<arch>`, CLI releases are tagged
-`cli-v*`).
+(CLI assets named `camera-agent-<os>-<arch>`, in the same `v*`
+release as the APKs; `camera-agent version` prints the shared
+app+CLI version).
 
 ## Build
 
-Requires Zig 0.15.2.
+Requires Zig 0.15.2. The CLI version comes from the repository-root
+`version.properties` (shared with the app); building `cli/` standalone
+falls back to the version in `build.zig.zon` with a warning.
 
 ```sh
 cd cli
