@@ -7,6 +7,23 @@ a script.
 
 Pure Zig (std only), zero external dependencies.
 
+## Install
+
+One line (Linux, macOS, Windows/MSYS2; detects your platform,
+downloads the latest CLI release, verifies its SHA-256, and installs
+to `~/.local/bin`):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ctxinf/android-camera-agent/main/install-cli.sh | sh
+```
+
+Options via environment: `CAMERA_AGENT_VERSION=cli-v0.1.0` pins a
+version, `INSTALL_DIR=/usr/local/bin` changes the install directory.
+Manual downloads are on the
+[Releases page](https://github.com/ctxinf/android-camera-agent/releases)
+(assets named `camera-agent-<os>-<arch>`, CLI releases are tagged
+`cli-v*`).
+
 ## Build
 
 Requires Zig 0.15.2.
@@ -51,6 +68,7 @@ camera-agent config set --facing front
 | `camera-agent config get` | Current camera configuration (`GET /api/camera`) |
 | `camera-agent config set [--facing front\|back] [--width <n>] [--height <n>] [--fps <n>] [--quality <n>] [--rotation <deg>]` | Update configuration (`POST /api/camera`); only given fields are sent |
 | `camera-agent warmup [--duration <s>]` | Wake the camera (`POST /api/v1/warmup`, default 5s) |
+| `camera-agent version` | Print the CLI version (same as `--version`) |
 
 Global options (before the command): `--host <ip[:port]>`,
 `--port <n>`, `--prefix <path>`. Every command accepts `--help`.

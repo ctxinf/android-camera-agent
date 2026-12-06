@@ -10,6 +10,7 @@
 
 const std = @import("std");
 const builtin = @import("builtin");
+const build_options = @import("build_options");
 
 const Allocator = std.mem.Allocator;
 const is_windows = builtin.os.tag == .windows;
@@ -474,6 +475,7 @@ const main_help =
     \\  config get                Show camera configuration
     \\  config set [options]      Change camera configuration
     \\  warmup [--duration <s>]   Wake the camera up
+    \\  version                   Print the CLI version
     \\
     \\Global options (before the command):
     \\  --host <ip[:port]>        Device address (overrides config/env)
@@ -550,6 +552,8 @@ fn printCommandHelp(alloc: Allocator, cmd: []const u8) void {
         \\
     else if (std.mem.eql(u8, cmd, "warmup"))
         "Usage: camera-agent warmup [--duration <seconds>]\n\nWake the camera (POST /api/v1/warmup). Default duration: 5s.\n"
+    else if (std.mem.eql(u8, cmd, "version"))
+        "Usage: camera-agent version\n\nPrint the CLI version (same as --version).\n"
     else
         main_help;
     out(alloc, "{s}", .{text});
@@ -1164,6 +1168,9 @@ pub fn main() u8 {
         if (std.mem.eql(u8, a, "--help") or std.mem.eql(u8, a, "-h")) {
             out(alloc, "{s}", .{main_help});
             return 0;
+        } else if (std.mem.eql(u8, a, "--version") or std.mem.eql(u8, a, "-V")) {
+            out(alloc, "camera-agent {s}\n", .{build_options.version});
+            return 0;
         } else if (std.mem.eql(u8, a, "--host")) {
             if (i + 1 >= args.len) return usageError(alloc, "--host needs a value.", .{});
             i += 1;
@@ -1195,7 +1202,14 @@ pub fn main() u8 {
     };
     const rest = args[i..];
 
-    if (std.mem.eql(u8, cmd, "guide")) {
+    if (std.mem.eql(u8, cmd, "version")) {
+        if (hasHelpFlag(rest)) {
+            printCommandHelp(alloc, "version");
+            return 0;
+        }
+        out(alloc, "camera-agent {s}\n", .{build_options.version});
+        return 0;
+    } else if (std.mem.eql(u8, cmd, "guide")) {
         if (hasHelpFlag(rest)) {
             printCommandHelp(alloc, "guide");
             return 0;
