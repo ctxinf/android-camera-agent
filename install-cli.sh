@@ -41,10 +41,12 @@ esac
 
 if [ "$os" = "windows" ]; then
   [ "$arch" = "x86_64" ] || die "no Windows build for $arch. Download manually: $RELEASES_PAGE"
-  asset="camera-agent-windows-x86_64.zip"
+  asset="camera-agent-cli-windows-x86_64.zip"
+  asset_legacy="camera-agent-windows-x86_64.zip"
   bin_name="camera-agent.exe"
 else
-  asset="camera-agent-$os-$arch.tar.gz"
+  asset="camera-agent-cli-$os-$arch.tar.gz"
+  asset_legacy="camera-agent-$os-$arch.tar.gz"
   bin_name="camera-agent"
 fi
 say "Platform: $os/$arch -> $asset"
@@ -112,6 +114,11 @@ rel_json="$tmp/release.json"
 fetch_api "$API_BASE/releases/tags/$tag" > "$rel_json" || die "release $tag not found"
 
 asset_url="$(grep -o '"browser_download_url"[[:space:]]*:[[:space:]]*"[^"]*'"$asset"'"' "$rel_json" | head -n 1 | sed 's/.*"\(http[^"]*\)"$/\1/')"
+if [ -z "$asset_url" ]; then
+  # Releases before v1.1.3 used camera-agent-<platform> asset names.
+  asset_url="$(grep -o '"browser_download_url"[[:space:]]*:[[:space:]]*"[^"]*'"$asset_legacy"'"' "$rel_json" | head -n 1 | sed 's/.*"\(http[^"]*\)"$/\1/')"
+  [ -n "$asset_url" ] && asset="$asset_legacy"
+fi
 [ -n "$asset_url" ] || die "asset $asset not found in release $tag. See $RELEASES_PAGE"
 sums_url="$(grep -o '"browser_download_url"[[:space:]]*:[[:space:]]*"[^"]*SHA256SUMS.txt"' "$rel_json" | head -n 1 | sed 's/.*"\(http[^"]*\)"$/\1/')"
 [ -n "$sums_url" ] || die "SHA256SUMS.txt not found in release $tag"

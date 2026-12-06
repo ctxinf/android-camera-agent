@@ -120,11 +120,11 @@ jobs:
             esac
             rm -rf "$stage"
           }
-          build_one x86_64-linux-gnu  camera-agent-linux-x86_64.tar.gz   camera-agent
-          build_one aarch64-linux-gnu camera-agent-linux-aarch64.tar.gz  camera-agent
-          build_one x86_64-macos      camera-agent-macos-x86_64.tar.gz   camera-agent
-          build_one aarch64-macos     camera-agent-macos-aarch64.tar.gz  camera-agent
-          build_one x86_64-windows-gnu camera-agent-windows-x86_64.zip   camera-agent.exe
+          build_one x86_64-linux-gnu  camera-agent-cli-linux-x86_64.tar.gz   camera-agent
+          build_one aarch64-linux-gnu camera-agent-cli-linux-aarch64.tar.gz  camera-agent
+          build_one x86_64-macos      camera-agent-cli-macos-x86_64.tar.gz   camera-agent
+          build_one aarch64-macos     camera-agent-cli-macos-aarch64.tar.gz  camera-agent
+          build_one x86_64-windows-gnu camera-agent-cli-windows-x86_64.zip   camera-agent.exe
           ls -l dist
       - uses: actions/upload-artifact@v4
         with:
@@ -190,11 +190,11 @@ jobs:
           | --- | --- |
           | \`camera-agent-android-$TAG.apk\` | Android app (Android 8.0+) |
           | \`camera-agent-android-legacy-$TAG.apk\` | Android app, Legacy (Android 4.0+) |
-          | \`camera-agent-linux-x86_64.tar.gz\` | CLI, Linux x86_64 |
-          | \`camera-agent-linux-aarch64.tar.gz\` | CLI, Linux aarch64 |
-          | \`camera-agent-macos-x86_64.tar.gz\` | CLI, macOS x86_64 (Intel) |
-          | \`camera-agent-macos-aarch64.tar.gz\` | CLI, macOS aarch64 (Apple silicon) |
-          | \`camera-agent-windows-x86_64.zip\` | CLI, Windows x86_64 |
+          | \`camera-agent-cli-linux-x86_64.tar.gz\` | CLI, Linux x86_64 |
+          | \`camera-agent-cli-linux-aarch64.tar.gz\` | CLI, Linux aarch64 |
+          | \`camera-agent-cli-macos-x86_64.tar.gz\` | CLI, macOS x86_64 (Intel) |
+          | \`camera-agent-cli-macos-aarch64.tar.gz\` | CLI, macOS aarch64 (Apple silicon) |
+          | \`camera-agent-cli-windows-x86_64.zip\` | CLI, Windows x86_64 |
           | \`SHA256SUMS.txt\` | SHA-256 checksums for all assets |
 
           $CHANGELOG_LINE

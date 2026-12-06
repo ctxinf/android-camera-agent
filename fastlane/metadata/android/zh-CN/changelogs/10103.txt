@@ -1,0 +1,1 @@
+CLI 下载包改名为 camera-agent-cli-<平台>（如 camera-agent-cli-linux-x86_64.tar.gz）。应用本身无变化，可覆盖 1.1.x 升级。

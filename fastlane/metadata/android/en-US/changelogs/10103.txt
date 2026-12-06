@@ -1,0 +1,1 @@
+CLI download archives are renamed to camera-agent-cli-<platform> (e.g. camera-agent-cli-linux-x86_64.tar.gz). The app itself is unchanged and installs as an update over 1.1.x.
