@@ -57,6 +57,7 @@ camera-agent auth login       # interactive: endpoint, username, password
 camera-agent auth login http://100.101.102.158:8080/cam --user admin
 camera-agent status
 camera-agent snapshot
+camera-agent snapshot -o door.jpg --facing back --width 1920 --quality 90
 camera-agent config set --facing front
 ```
 
@@ -69,7 +70,7 @@ camera-agent config set --facing front
 | `camera-agent auth status` | Show saved config and test the connection |
 | `camera-agent auth logout` | Delete the saved config |
 | `camera-agent status` | Device status (`GET /api/status`) |
-| `camera-agent snapshot [-o <file>]` | Save a JPEG (`GET /snapshot.jpg`); default `snapshot-<timestamp>.jpg` |
+| `camera-agent snapshot [-o <file>] [--facing front\|back] [--width <n>] [--height <n>] [--fps <n>] [--quality <n>] [--rotation <deg>]` | Save a JPEG (`GET /snapshot.jpg`); default `snapshot-<timestamp>.jpg`. Camera options are applied first (`POST /api/camera`, only given fields) and stay in effect, like `config set` |
 | `camera-agent config get` | Current camera configuration (`GET /api/camera`) |
 | `camera-agent config set [--facing front\|back] [--width <n>] [--height <n>] [--fps <n>] [--quality <n>] [--rotation <deg>]` | Update configuration (`POST /api/camera`); only given fields are sent |
 | `camera-agent warmup [--duration <s>]` | Wake the camera (`POST /api/v1/warmup`, default 5s) |

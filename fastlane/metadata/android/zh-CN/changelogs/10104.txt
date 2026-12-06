@@ -1,0 +1,1 @@
+CLI：`snapshot` 现可带相机参数（--facing/--width/--height/--fps/--quality/--rotation），拍照前先应用。应用本身无变化，可覆盖 1.1.x 升级。

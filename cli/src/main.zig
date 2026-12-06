@@ -605,7 +605,8 @@ const main_help =
     \\  auth status               Show saved config and test the connection
     \\  auth logout               Forget the saved config
     \\  status                    Show device status
-    \\  snapshot [-o <file>]      Capture a JPEG snapshot
+    \\  snapshot [-o <file>] [camera options]
+    \\                            Capture a JPEG snapshot
     \\  config get                Show camera configuration
     \\  config set [options]      Change camera configuration
     \\  warmup [--duration <s>]   Wake the camera up
@@ -649,6 +650,8 @@ const guide_text =
     \\     camera-agent status                       device & camera status
     \\     camera-agent snapshot                     save a JPEG photo
     \\     camera-agent snapshot -o door.jpg         ... to a chosen file
+    \\     camera-agent snapshot --facing back --width 1920 --quality 90
+    \\                                               apply camera options, then shoot
     \\     camera-agent config get                   current camera settings
     \\     camera-agent config set --facing front    switch lens
     \\     camera-agent config set --width 1280 --height 720 --fps 15 --quality 80
@@ -689,7 +692,21 @@ fn printCommandHelp(alloc: Allocator, cmd: []const u8) void {
     else if (std.mem.eql(u8, cmd, "status"))
         "Usage: camera-agent status\n\nShow device status from GET /api/status.\n"
     else if (std.mem.eql(u8, cmd, "snapshot"))
-        "Usage: camera-agent snapshot [-o <file>]\n\nCapture a JPEG via GET /snapshot.jpg. Default file: snapshot-<timestamp>.jpg\n"
+        \\Usage: camera-agent snapshot [-o <file>] [--facing front|back]
+        \\                         [--width <n>] [--height <n>] [--fps <n>]
+        \\                         [--quality <n>] [--rotation <deg>]
+        \\
+
+        \\Capture a JPEG via GET /snapshot.jpg. Default file:
+        \\snapshot-<timestamp>.jpg
+        \\
+
+        \\Camera options are applied first (POST /api/camera, only the
+        \\fields you give) and stay in effect on the device, exactly
+        \\like `config set`; the photo is then taken with them.
+        \\Example: camera-agent snapshot -o door.jpg --facing back --width 1920 --height 1080 --quality 90
+        \\
+
     else if (std.mem.eql(u8, cmd, "config"))
         \\Usage: camera-agent config get
         \\       camera-agent config set [--facing front|back] [--width <n>] [--height <n>]
@@ -746,14 +763,105 @@ fn cmdStatus(alloc: Allocator, cfg: *const Config) u8 {
     return 0;
 }
 
+/// Build a POST /api/camera JSON body from the camera config flags
+/// (--facing/--width/--height/--fps/--quality/--rotation) present in
+/// `args`. Returns null when no config flag is given. Shared by
+/// `config set` and `snapshot`.
+fn buildCameraBody(alloc: Allocator, args: []const []const u8) !?[]u8 {
+    var body: std.ArrayList(u8) = .empty;
+    errdefer body.deinit(alloc);
+    try body.append(alloc, '{');
+    var first = true;
+    const addField = struct {
+        fn call(a: Allocator, list: *std.ArrayList(u8), is_first: *bool, comptime fmt: []const u8, vals: anytype) !void {
+            if (!is_first.*) try list.append(a, ',');
+            is_first.* = false;
+            try list.print(a, fmt, vals);
+        }
+    }.call;
+
+    if (flagValue(args, "--facing")) |facing_raw| {
+        const facing = if (std.ascii.eqlIgnoreCase(facing_raw, "front"))
+            "front"
+        else if (std.ascii.eqlIgnoreCase(facing_raw, "back"))
+            "back"
+        else {
+            errOut(alloc, "camera-agent: --facing must be 'front' or 'back'.\n", .{});
+            return error.Usage;
+        };
+        try addField(alloc, &body, &first, "\"facing\":\"{s}\"", .{facing});
+    }
+    const fields = .{
+        .{ "--width", "targetWidth", 16, 16384 },
+        .{ "--height", "targetHeight", 16, 16384 },
+        .{ "--fps", "targetFps", 1, 240 },
+        .{ "--quality", "jpegQuality", 10, 100 },
+        .{ "--rotation", "rotationOffset", -360, 360 },
+    };
+    inline for (fields) |f| {
+        const v = try parseIntFlag(alloc, args, f[0], f[2], f[3]);
+        if (v) |value| {
+            try addField(alloc, &body, &first, "\"{s}\":{d}", .{ f[1], value });
+        }
+    }
+    if (first) {
+        body.deinit(alloc);
+        return null;
+    }
+    try body.append(alloc, '}');
+    return try body.toOwnedSlice(alloc);
+}
+
+/// Reject unknown snapshot options so a typo'd flag fails loudly
+/// instead of silently taking a photo with the old settings.
+fn validateSnapshotArgs(alloc: Allocator, args: []const []const u8) bool {
+    const known = [_][]const u8{ "-o", "--output", "--facing", "--width", "--height", "--fps", "--quality", "--rotation" };
+    var i: usize = 0;
+    while (i < args.len) : (i += 1) {
+        const a = args[i];
+        var is_known = false;
+        for (known) |k| {
+            if (std.mem.eql(u8, a, k)) {
+                is_known = true;
+                break;
+            }
+        }
+        if (!is_known) {
+            errOut(alloc, "camera-agent: unknown snapshot option '{s}'. Run `camera-agent snapshot --help`.\n", .{a});
+            return false;
+        }
+        if (i + 1 >= args.len) {
+            errOut(alloc, "camera-agent: {s} needs a value.\n", .{a});
+            return false;
+        }
+        i += 1; // skip the flag's value
+    }
+    return true;
+}
+
 fn cmdSnapshot(alloc: Allocator, cfg: *const Config, args: []const []const u8) u8 {
     if (!requireEndpoint(alloc, cfg)) return fail_exit;
+    if (!validateSnapshotArgs(alloc, args)) return usage_exit;
     const out_path_owned: ?[]u8 = if (flagValue(args, "-o") == null and flagValue(args, "--output") == null)
         timestampName(alloc, "snapshot", "jpg") catch null
     else
         null;
     defer if (out_path_owned) |p| alloc.free(p);
     const out_path = flagValue(args, "-o") orelse flagValue(args, "--output") orelse out_path_owned orelse "snapshot.jpg";
+
+    // Optional camera config: apply it to the device first (it stays
+    // in effect, exactly like `config set`), then capture.
+    const cam_body = buildCameraBody(alloc, args) catch return usage_exit;
+    if (cam_body) |body| {
+        defer alloc.free(body);
+        const cres = httpRequest(alloc, cfg, .POST, "/api/camera", body) catch |e| return reportHttpError(alloc, cfg, e);
+        defer alloc.free(cres.body);
+        if (!checkStatus(alloc, &cres)) return fail_exit;
+        out(alloc, "Camera updated:\n", .{});
+        if (!printJsonScalars(alloc, cres.body)) {
+            out(alloc, "{s}\n", .{std.mem.trim(u8, cres.body, " \t\r\n")});
+        }
+    }
 
     const res = httpRequest(alloc, cfg, .GET, "/snapshot.jpg", null) catch |e| return reportHttpError(alloc, cfg, e);
     defer alloc.free(res.body);
@@ -792,50 +900,14 @@ fn parseIntFlag(alloc: Allocator, args: []const []const u8, flag: []const u8, mi
 fn cmdConfigSet(alloc: Allocator, cfg: *const Config, args: []const []const u8) u8 {
     if (!requireEndpoint(alloc, cfg)) return fail_exit;
 
-    var body: std.ArrayList(u8) = .empty;
-    defer body.deinit(alloc);
-    body.append(alloc, '{') catch return fail_exit;
-    var first = true;
-    const addField = struct {
-        fn call(a: Allocator, list: *std.ArrayList(u8), is_first: *bool, comptime fmt: []const u8, vals: anytype) bool {
-            if (!is_first.*) list.append(a, ',') catch return false;
-            is_first.* = false;
-            list.print(a, fmt, vals) catch return false;
-            return true;
-        }
-    }.call;
-
-    if (flagValue(args, "--facing")) |facing_raw| {
-        const facing = if (std.ascii.eqlIgnoreCase(facing_raw, "front"))
-            "front"
-        else if (std.ascii.eqlIgnoreCase(facing_raw, "back"))
-            "back"
-        else {
-            errOut(alloc, "camera-agent: --facing must be 'front' or 'back'.\n", .{});
-            return usage_exit;
-        };
-        if (!addField(alloc, &body, &first, "\"facing\":\"{s}\"", .{facing})) return fail_exit;
-    }
-    const fields = .{
-        .{ "--width", "targetWidth", 16, 16384 },
-        .{ "--height", "targetHeight", 16, 16384 },
-        .{ "--fps", "targetFps", 1, 240 },
-        .{ "--quality", "jpegQuality", 10, 100 },
-        .{ "--rotation", "rotationOffset", -360, 360 },
-    };
-    inline for (fields) |f| {
-        const v = parseIntFlag(alloc, args, f[0], f[2], f[3]) catch return usage_exit;
-        if (v) |value| {
-            if (!addField(alloc, &body, &first, "\"{s}\":{d}", .{ f[1], value })) return fail_exit;
-        }
-    }
-    if (first) {
+    const body = buildCameraBody(alloc, args) catch return usage_exit;
+    const payload = body orelse {
         errOut(alloc, "camera-agent: nothing to set. Give at least one of --facing/--width/--height/--fps/--quality/--rotation.\n", .{});
         return usage_exit;
-    }
-    body.append(alloc, '}') catch return fail_exit;
+    };
+    defer alloc.free(payload);
 
-    const res = httpRequest(alloc, cfg, .POST, "/api/camera", body.items) catch |e| return reportHttpError(alloc, cfg, e);
+    const res = httpRequest(alloc, cfg, .POST, "/api/camera", payload) catch |e| return reportHttpError(alloc, cfg, e);
     defer alloc.free(res.body);
     if (!checkStatus(alloc, &res)) return fail_exit;
     out(alloc, "Camera updated:\n", .{});

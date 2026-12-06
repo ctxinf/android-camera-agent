@@ -1,0 +1,1 @@
+CLI: `snapshot` now accepts camera options (--facing/--width/--height/--fps/--quality/--rotation), applied before the capture. The app itself is unchanged and installs as an update over 1.1.x.
