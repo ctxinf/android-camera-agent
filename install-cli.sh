@@ -10,10 +10,13 @@
 #                          same release and version as the app)
 #   CAMERA_AGENT_REPO      GitHub repo "owner/name" (default: ctxinf/android-camera-agent)
 #   INSTALL_DIR            install directory (default: $HOME/.local/bin)
+#   GITHUB_TOKEN/GH_TOKEN  optional GitHub token for the API calls; raises
+#                          the rate limit (useful behind shared IPs / in CI)
 set -eu
 
 REPO="${CAMERA_AGENT_REPO:-ctxinf/android-camera-agent}"
 API_BASE="${CAMERA_AGENT_API_BASE:-https://api.github.com/repos/$REPO}"
+TOKEN="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
 INSTALL_DIR="${INSTALL_DIR:-$HOME/.local/bin}"
 RELEASES_PAGE="https://github.com/$REPO/releases"
 
@@ -65,6 +68,23 @@ fetch_stdout() { # fetch_stdout <url>
     die "need curl or wget to download"
   fi
 }
+fetch_api() { # fetch_api <url> — like fetch_stdout, with the token if set
+  if command -v curl >/dev/null 2>&1; then
+    if [ -n "$TOKEN" ]; then
+      curl -fsSL -H "Authorization: Bearer $TOKEN" "$1"
+    else
+      curl -fsSL "$1"
+    fi
+  elif command -v wget >/dev/null 2>&1; then
+    if [ -n "$TOKEN" ]; then
+      wget -q --header="Authorization: Bearer $TOKEN" -O - "$1"
+    else
+      wget -q -O - "$1"
+    fi
+  else
+    die "need curl or wget to download"
+  fi
+}
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT INT TERM
@@ -80,7 +100,7 @@ if [ -n "${CAMERA_AGENT_VERSION:-}" ]; then
 else
   say "Looking up the latest release in $REPO ..."
   list_json="$tmp/releases.json"
-  fetch_stdout "$API_BASE/releases" > "$list_json" || die "could not query $API_BASE/releases"
+  fetch_api "$API_BASE/releases" > "$list_json" || die "could not query $API_BASE/releases"
   # First v<digit> tag in the list (newest first); app and CLI share
   # one release line, so this is also the latest CLI release.
   tag="$(grep -o '"tag_name"[[:space:]]*:[[:space:]]*"v[0-9][^"]*"' "$list_json" | head -n 1 | sed 's/.*"\([^"]*\)"$/\1/')"
@@ -89,7 +109,7 @@ fi
 say "Version: $tag"
 
 rel_json="$tmp/release.json"
-fetch_stdout "$API_BASE/releases/tags/$tag" > "$rel_json" || die "release $tag not found"
+fetch_api "$API_BASE/releases/tags/$tag" > "$rel_json" || die "release $tag not found"
 
 asset_url="$(grep -o '"browser_download_url"[[:space:]]*:[[:space:]]*"[^"]*'"$asset"'"' "$rel_json" | head -n 1 | sed 's/.*"\(http[^"]*\)"$/\1/')"
 [ -n "$asset_url" ] || die "asset $asset not found in release $tag. See $RELEASES_PAGE"
