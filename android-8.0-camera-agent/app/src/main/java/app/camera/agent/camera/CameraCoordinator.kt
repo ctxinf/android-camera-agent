@@ -107,11 +107,19 @@ class CameraCoordinator(
             a.targetHeight != b.targetHeight || a.targetFps != b.targetFps ||
             a.rotationOffset != b.rotationOffset
 
-    /** Adopt [override] as the session override, reopening if the plan must change. */
+    /**
+     * Adopt [override] as the session override, reopening if the
+     * plan must change. Reopening is skipped when no consumer needs
+     * the session any more: retention will close the camera and the
+     * next open uses the new effective config (reopening just to
+     * close again would also resurrect a stale Active state via the
+     * queued Opened event).
+     */
     private suspend fun adoptSessionOverride(override: CameraConfigOverride?) {
         if (sessionOverride == override) return
         sessionOverride = override
         if ((_state.value is CameraState.Active || _state.value is CameraState.Retained) &&
+            hasDirectConsumers() &&
             planFieldsDiffer(currentPlanConfig, effectiveConfig())
         ) {
             reopenWithUpdatedPlan()
@@ -254,8 +262,8 @@ class CameraCoordinator(
                     return
                 }
                 cancelIdleCloseTimer()
-                adoptForNewConsumer(command.override)
                 pendingSnapshots.add(PendingSnapshot(command.response, command.override))
+                adoptForNewConsumer(command.override)
                 ensureCameraStarted()
             }
 
@@ -265,9 +273,9 @@ class CameraCoordinator(
                     return
                 }
                 cancelIdleCloseTimer()
-                adoptForNewConsumer(command.override)
                 val existing = activeStreams[command.token]
                 if (existing != null) {
+                    adoptForNewConsumer(command.override)
                     command.response.complete(wrapStreamFlow(command.token, existing.flow))
                     return
                 }
@@ -278,6 +286,7 @@ class CameraCoordinator(
                     onBufferOverflow = BufferOverflow.DROP_OLDEST,
                 )
                 activeStreams[command.token] = StreamEntry(streamFlow, command.override)
+                adoptForNewConsumer(command.override)
                 command.response.complete(wrapStreamFlow(command.token, streamFlow))
 
                 ensureCameraStarted()
