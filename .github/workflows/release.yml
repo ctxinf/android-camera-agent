@@ -65,7 +65,13 @@ jobs:
           set -euo pipefail
           for assets in android-8.0-camera-agent/app/src/main/assets/cli android-4.0-camera-agent/android/app/src/main/assets/cli; do
             mkdir -p "$assets"
-            cp cli-dist/camera-agent-cli-* "$assets/"
+            # aapt gunzips .gz assets and strips the suffix, so embed
+            # the tarballs under .tgz names; the /cli handler maps
+            # the public .tar.gz names back to them.
+            for f in cli-dist/camera-agent-cli-*.tar.gz; do
+              cp "$f" "$assets/$(basename "${f%.tar.gz}").tgz"
+            done
+            cp cli-dist/camera-agent-cli-*.zip "$assets/"
             cp cli-dist/SHA256SUMS.txt "$assets/"
             cp cli-dist/install-cli.sh "$assets/"
           done

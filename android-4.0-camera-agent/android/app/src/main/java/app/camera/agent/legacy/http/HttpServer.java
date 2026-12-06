@@ -409,9 +409,14 @@ public class HttpServer implements Runnable {
         if (assets == null) {
             return null;
         }
+        // Tarballs are embedded as .tgz (aapt would gunzip .gz
+        // assets); the public download name keeps .tar.gz.
+        String assetName = name.endsWith(".tar.gz")
+                ? name.substring(0, name.length() - ".tar.gz".length()) + ".tgz"
+                : name;
         InputStream in = null;
         try {
-            in = assets.open("cli/" + name);
+            in = assets.open("cli/" + assetName);
             java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
             byte[] buf = new byte[16384];
             int n;

@@ -69,8 +69,15 @@ class AppGraph(
         settingsRepository = settingsRepository,
         getHardwareLevel = { capabilities.firstOrNull()?.hardwareLevel },
         cliAssetProvider = { name ->
+            // Tarballs are embedded as .tgz (aapt would gunzip .gz
+            // assets); the public download name keeps .tar.gz.
+            val assetName = if (name.endsWith(".tar.gz")) {
+                name.removeSuffix(".tar.gz") + ".tgz"
+            } else {
+                name
+            }
             try {
-                context.assets.open("cli/$name").use { it.readBytes() }
+                context.assets.open("cli/$assetName").use { it.readBytes() }
             } catch (e: Exception) {
                 null
             }
