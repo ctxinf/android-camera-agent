@@ -11,11 +11,11 @@ val releaseVersion = Properties().apply {
 }
 
 android {
-    namespace = "io.github.ctxinf.cameraagent"
+    namespace = "app.camera.agent"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "io.github.ctxinf.cameraagent"
+        applicationId = "app.camera.agent"
         minSdk = 26
         targetSdk = 26
         versionCode = releaseVersion.getProperty("versionCode").toInt()

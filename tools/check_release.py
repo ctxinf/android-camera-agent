@@ -16,7 +16,7 @@ assert 10000 <= code <= 2100000000, 'Use an increasing Android versionCode'
 tag = 'v' + version
 if args.tag:
     assert args.tag == tag, f'Tag {args.tag} differs from source version {tag}'
-for app in ['io.github.ctxinf.cameraagent', 'io.github.ctxinf.cameraagent.legacy']:
+for app in ['app.camera.agent', 'app.camera.agent.legacy']:
     metadata = (ROOT / 'fdroid' / (app + '.yml')).read_text()
     assert f'versionName: {version}\n' in metadata
     assert f'versionCode: {code}\n' in metadata

@@ -21,7 +21,7 @@ associated environment variables are `ANDROID_KEYSTORE_PASSWORD`,
 ## Version, settings ref and Git tag
 
 `version.properties` is the single source for both application IDs:
-`io.github.ctxinf.cameraagent` and `io.github.ctxinf.cameraagent.legacy`.
+`app.camera.agent` and `app.camera.agent.legacy`.
 The next release is version **1.0.5**, versionCode **10005**, tag **v1.0.5**.
 The release settings footer shows `Version 1.0.5` and `ref: v1.0.5`.
 Debug builds show version `1.0.5-dev` and ref `v1.0.5-dev`; this ref identifies
@@ -52,11 +52,11 @@ must be created from the finished release commit and publicly reachable first.
 Copy the recipes into an fdroiddata checkout's `metadata/` directory, then run:
 
 ```sh
-fdroid rewritemeta io.github.ctxinf.cameraagent io.github.ctxinf.cameraagent.legacy
-fdroid lint io.github.ctxinf.cameraagent io.github.ctxinf.cameraagent.legacy
-fdroid checkupdates io.github.ctxinf.cameraagent io.github.ctxinf.cameraagent.legacy
-fdroid build --verbose io.github.ctxinf.cameraagent:10005
-fdroid build --verbose io.github.ctxinf.cameraagent.legacy:10005
+fdroid rewritemeta app.camera.agent app.camera.agent.legacy
+fdroid lint app.camera.agent app.camera.agent.legacy
+fdroid checkupdates app.camera.agent app.camera.agent.legacy
+fdroid build --verbose app.camera.agent:10005
+fdroid build --verbose app.camera.agent.legacy:10005
 ```
 
 The recipes use the root version file for tag update discovery and ordinary

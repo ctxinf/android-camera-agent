@@ -6,11 +6,11 @@ def releaseVersion = new Properties()
 rootProject.file('../../version.properties').withInputStream { releaseVersion.load(it) }
 
 android {
-    namespace 'io.github.ctxinf.cameraagent.legacy'
+    namespace 'app.camera.agent.legacy'
     compileSdk 36
 
     defaultConfig {
-        applicationId 'io.github.ctxinf.cameraagent.legacy'
+        applicationId 'app.camera.agent.legacy'
         // API 14 floor per the compatibility target; the test device is API 18.
         minSdk 14
         targetSdk 18
