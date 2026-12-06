@@ -1,0 +1,1 @@
+CLI：auth login 改为使用设备 endpoint 地址（包含 path 前缀），交互与参数都支持；移除了局域网 discover 命令。应用本身无变化，可覆盖 1.1.x 升级。

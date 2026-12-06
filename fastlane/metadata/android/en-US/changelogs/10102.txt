@@ -1,0 +1,1 @@
+CLI: auth login now uses the device endpoint URL (path prefix included), with interactive prompts and parameters; the LAN discover command was removed. The app itself is unchanged and installs as an update over 1.1.x.
