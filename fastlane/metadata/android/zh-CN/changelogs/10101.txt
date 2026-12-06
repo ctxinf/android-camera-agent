@@ -1,0 +1,1 @@
+CLI 现与 app 同版同 Release 发布，APK 文件改名（camera-agent-android / camera-agent-android-legacy）。应用内容与包名不变，可覆盖 1.1.0 升级。

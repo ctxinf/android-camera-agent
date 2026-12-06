@@ -1,0 +1,1 @@
+The CLI now ships in the same release and version as the app, and the APK files were renamed (camera-agent-android / camera-agent-android-legacy). App content and package name are unchanged; this version installs as an update over 1.1.0.

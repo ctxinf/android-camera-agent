@@ -20,16 +20,21 @@ associated environment variables are `ANDROID_KEYSTORE_PASSWORD`,
 
 ## Version, settings ref and Git tag
 
-`version.properties` is the single source for both application IDs:
-`app.camera.agent` and `app.camera.agent.legacy`.
-The next release is version **1.1.0**, versionCode **10100**, tag **v1.1.0**.
-The release settings footer shows `Version 1.1.0` and `ref: v1.1.0`.
-Debug builds show version `1.1.0-dev` and ref `v1.1.0-dev`; this ref identifies
+`version.properties` is the single source for both application IDs
+(`app.camera.agent` and `app.camera.agent.legacy`) and for the CLI
+version: the app and the `camera-agent` CLI share one version and
+one GitHub Release (`cli/build.zig` reads `versionName` from
+`version.properties`; keep `cli/build.zig.zon` in sync, the release
+workflow fails if tag, `version.properties` and zon disagree).
+The next release is version **1.1.1**, versionCode **10101**, tag **v1.1.1**.
+The release settings footer shows `Version 1.1.1` and `ref: v1.1.1`.
+Debug builds show version `1.1.1-dev` and ref `v1.1.1-dev`; this ref identifies
 the development version, not an existing Git tag or an exact commit.
 
 For each release:
 
-1. Update `versionName` and increase `versionCode` in `version.properties`.
+1. Update `versionName` and increase `versionCode` in `version.properties`,
+   and set the same `versionName` in `cli/build.zig.zon`.
    Version codes are explicit integers shared across distribution channels;
    never derive them from CI run numbers. Never reuse or lower a published code.
 2. Update both `fdroid/*.yml` recipes (Builds and CurrentVersion fields) and add
@@ -38,7 +43,11 @@ For each release:
 4. Commit the complete source, then tag that commit with `v<versionName>` and
    push the commit and tag. Do not move existing release tags.
    The GitHub release workflow checks that the tag matches the source version
-   before building, signing and publishing both APKs.
+   before building and signing both APKs (`camera-agent-android-<tag>.apk`,
+   `camera-agent-android-legacy-<tag>.apk`), cross-compiling the CLI for
+   Linux/macOS/Windows, and publishing everything in one Release with a
+   unified `SHA256SUMS.txt`. Update the compare base in the release-notes
+   template in `.github/workflows/release.yml` to the previous tag.
 
 Versions are deliberately not overridden with `-PreleaseVersionName` or
 `-PreleaseVersionCode`: a source checkout must produce the same app version
@@ -47,7 +56,7 @@ on GitHub, locally and on F-Droid.
 ## F-Droid submission
 
 `fdroid/*.yml` contains proposed **fdroiddata** metadata, one file per app ID.
-These files do not publish the app by themselves. The referenced `v1.1.0` tag
+These files do not publish the app by themselves. The referenced `v1.1.1` tag
 must be created from the finished release commit and publicly reachable first.
 Copy the recipes into an fdroiddata checkout's `metadata/` directory, then run:
 
@@ -55,8 +64,8 @@ Copy the recipes into an fdroiddata checkout's `metadata/` directory, then run:
 fdroid rewritemeta app.camera.agent app.camera.agent.legacy
 fdroid lint app.camera.agent app.camera.agent.legacy
 fdroid checkupdates app.camera.agent app.camera.agent.legacy
-fdroid build --verbose app.camera.agent:10100
-fdroid build --verbose app.camera.agent.legacy:10100
+fdroid build --verbose app.camera.agent:10101
+fdroid build --verbose app.camera.agent.legacy:10101
 ```
 
 The recipes use the root version file for tag update discovery and ordinary
