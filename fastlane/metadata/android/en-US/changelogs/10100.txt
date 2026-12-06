@@ -1,0 +1,1 @@
+The app package name is now app.camera.agent. Because the package name changed, this version cannot be installed as an update over the old app: uninstall the old version first, then install this one.

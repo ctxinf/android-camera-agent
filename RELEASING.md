@@ -22,9 +22,9 @@ associated environment variables are `ANDROID_KEYSTORE_PASSWORD`,
 
 `version.properties` is the single source for both application IDs:
 `app.camera.agent` and `app.camera.agent.legacy`.
-The next release is version **1.0.5**, versionCode **10005**, tag **v1.0.5**.
-The release settings footer shows `Version 1.0.5` and `ref: v1.0.5`.
-Debug builds show version `1.0.5-dev` and ref `v1.0.5-dev`; this ref identifies
+The next release is version **1.1.0**, versionCode **10100**, tag **v1.1.0**.
+The release settings footer shows `Version 1.1.0` and `ref: v1.1.0`.
+Debug builds show version `1.1.0-dev` and ref `v1.1.0-dev`; this ref identifies
 the development version, not an existing Git tag or an exact commit.
 
 For each release:
@@ -47,7 +47,7 @@ on GitHub, locally and on F-Droid.
 ## F-Droid submission
 
 `fdroid/*.yml` contains proposed **fdroiddata** metadata, one file per app ID.
-These files do not publish the app by themselves. The referenced `v1.0.5` tag
+These files do not publish the app by themselves. The referenced `v1.1.0` tag
 must be created from the finished release commit and publicly reachable first.
 Copy the recipes into an fdroiddata checkout's `metadata/` directory, then run:
 
@@ -55,8 +55,8 @@ Copy the recipes into an fdroiddata checkout's `metadata/` directory, then run:
 fdroid rewritemeta app.camera.agent app.camera.agent.legacy
 fdroid lint app.camera.agent app.camera.agent.legacy
 fdroid checkupdates app.camera.agent app.camera.agent.legacy
-fdroid build --verbose app.camera.agent:10005
-fdroid build --verbose app.camera.agent.legacy:10005
+fdroid build --verbose app.camera.agent:10100
+fdroid build --verbose app.camera.agent.legacy:10100
 ```
 
 The recipes use the root version file for tag update discovery and ordinary
