@@ -8,7 +8,6 @@ import app.camera.agent.domain.CameraState
 import app.camera.agent.domain.Frame
 import app.camera.agent.domain.LensFacing
 import app.camera.agent.domain.Size
-import app.camera.agent.domain.Size
 import app.camera.agent.fake_camera.FakeCameraBackend
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
