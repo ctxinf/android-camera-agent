@@ -451,7 +451,7 @@ public class HttpServer implements Runnable {
                 .append("<pre>curl -fsSL <span class=\"base\"></span>/install-cli.sh | ")
                 .append("CAMERA_AGENT_CLI_BASE=<span class=\"base\"></span> sh</pre>\n")
                 .append("<script>document.querySelectorAll('.base').forEach(function(el){")
-                .append("el.textContent = location.origin + location.pathname.replace(/\/$/,'');});")
+                .append("el.textContent = location.origin + location.pathname.replace(/\\/$/,'');});")
                 .append("</script>\n</body></html>\n");
         byte[] bytes = body.toString().getBytes("UTF-8");
         StringBuilder h = new StringBuilder();
