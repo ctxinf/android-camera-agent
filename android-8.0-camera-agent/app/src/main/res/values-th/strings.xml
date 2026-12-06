@@ -200,4 +200,5 @@
     <string name="cat_appearance">รูปลักษณ์</string>
     <string name="pref_language">ภาษา</string>
     <string name="language_follow_system">ตามระบบ</string>
+    <string name="ui_download_the_camera_agent_command_line_client_from_this_device">ดาวน์โหลดไคลเอนต์บรรทัดคำสั่ง camera-agent (Linux/macOS/Windows) จากอุปกรณ์นี้โดยตรง และควบคุมกล้องจากเทอร์มินัลหรือสคริปต์</string>
 </resources>

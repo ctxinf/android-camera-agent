@@ -139,4 +139,6 @@
     <string name="cat_appearance">Darstellung</string>
     <string name="pref_language">Sprache / Language</string>
     <string name="language_follow_system">Systemsprache verwenden</string>
+    <string name="ui_cli_download">CLI-Download</string>
+    <string name="ui_cli_download_description">Laden Sie den camera-agent Kommandozeilen-Client (Linux/macOS/Windows) direkt von diesem Gerät herunter und steuern Sie die Kamera per Terminal oder Skript.</string>
 </resources>

@@ -200,4 +200,5 @@
     <string name="cat_appearance">Giao diện</string>
     <string name="pref_language">Ngôn ngữ</string>
     <string name="language_follow_system">Theo hệ thống</string>
+    <string name="ui_download_the_camera_agent_command_line_client_from_this_device">Tải ứng dụng dòng lệnh camera-agent (Linux/macOS/Windows) trực tiếp từ thiết bị này và điều khiển máy ảnh từ terminal hoặc script.</string>
 </resources>

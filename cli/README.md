@@ -47,6 +47,18 @@ zig build -Dtarget=aarch64-macos -Doptimize=ReleaseSafe
 zig build -Dtarget=x86_64-macos -Doptimize=ReleaseSafe
 ```
 
+You can also install the CLI straight from the phone: open
+`http://PHONE_IP:8080/cli` in a browser, or run the installer
+against the device:
+
+```sh
+curl -fsSL http://100.101.102.158:8080/cli/install-cli.sh | CAMERA_AGENT_CLI_BASE=http://100.101.102.158:8080/cli sh
+```
+
+(Add `CAMERA_AGENT_USER` / `CAMERA_AGENT_PASS` when the device
+requires Basic Auth, and include the device path prefix in the
+URLs if it has one.)
+
 ## Quick start
 
 ```sh
@@ -58,6 +70,7 @@ camera-agent auth login http://100.101.102.158:8080/cam --user admin
 camera-agent status
 camera-agent snapshot
 camera-agent snapshot -o door.jpg --facing back --width 1920 --quality 90
+camera-agent video --duration 30 -o clip.mjpeg
 camera-agent config set --facing front
 ```
 
@@ -70,7 +83,8 @@ camera-agent config set --facing front
 | `camera-agent auth status` | Show saved config and test the connection |
 | `camera-agent auth logout` | Delete the saved config |
 | `camera-agent status` | Device status (`GET /api/status`) |
-| `camera-agent snapshot [-o <file>] [--facing front\|back] [--width <n>] [--height <n>] [--fps <n>] [--quality <n>] [--rotation <deg>]` | Save a JPEG (`GET /snapshot.jpg`); default `snapshot-<timestamp>.jpg`. Camera options are applied first (`POST /api/camera`, only given fields) and stay in effect, like `config set` |
+| `camera-agent snapshot [-o <file>] [--facing front\|back] [--width <n>] [--height <n>] [--fps <n>] [--quality <n>] [--rotation <deg>]` | Save a JPEG (`GET /snapshot.jpg`); default `snapshot-<timestamp>.jpg`. Camera options are temporary: they apply to this capture only and do not change the device configuration |
+| `camera-agent video [-o <file>] [--duration <s>] [--frames <n>] [camera options]` | Record the MJPEG stream (`GET /video.mjpeg`) to a file; default 10s to `video-<timestamp>.mjpeg`, stops at whichever of `--duration`/`--frames` comes first. Camera options are temporary, as with snapshot |
 | `camera-agent config get` | Current camera configuration (`GET /api/camera`) |
 | `camera-agent config set [--facing front\|back] [--width <n>] [--height <n>] [--fps <n>] [--quality <n>] [--rotation <deg>]` | Update configuration (`POST /api/camera`); only given fields are sent |
 | `camera-agent warmup [--duration <s>]` | Wake the camera (`POST /api/v1/warmup`, default 5s) |

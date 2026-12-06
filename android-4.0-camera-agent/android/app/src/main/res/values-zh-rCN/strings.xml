@@ -139,4 +139,6 @@
     <string name="cat_appearance">外观</string>
     <string name="pref_language">语言 / Language</string>
     <string name="language_follow_system">跟随系统</string>
+    <string name="ui_cli_download">CLI 下载</string>
+    <string name="ui_cli_download_description">直接从这台设备下载 camera-agent 命令行客户端（Linux/macOS/Windows），在终端或脚本里控制相机。</string>
 </resources>

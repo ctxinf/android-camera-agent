@@ -217,6 +217,7 @@ public class StandbyActivity extends Activity {
         addEndpoint(text, base, "/api/status", getString(R.string.ui_device_status), "GET, HEAD", "application/json", getString(R.string.ui_query_the_camera_resolution_number_of_connections_and_device_runn));
         addEndpoint(text, base, "/api/camera", getString(R.string.ui_camera_configuration), "GET, POST, HEAD", "application/json", getString(R.string.ui_read_or_modify_lens_resolution_fps_jpeg_quality_and_keepalive_set));
         if (settings.mcpEnabled()) addEndpoint(text, base, "/mcp", "MCP", "POST", "application/json", getString(R.string.ui_call_the_camera_tool_via_json_rpc_http_and_mcp_share_the_bind_add));
+        addEndpoint(text, base, "/cli", getString(R.string.ui_cli_download), "GET, HEAD", "text/html", getString(R.string.ui_cli_download_description));
         // Avoid replacing spans during polling while the user is pressing a link.
         if (!text.toString().equals(infoView.getText().toString())) infoView.setText(text);
     }

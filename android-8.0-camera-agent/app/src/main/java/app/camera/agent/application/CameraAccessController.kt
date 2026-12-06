@@ -1,6 +1,10 @@
 package app.camera.agent.application
 
 import app.camera.agent.domain.CameraConfig
+import app.camera.agent.domain.CameraConfigOverride
+import app.camera.agent.domain.Frame
+import app.camera.agent.domain.Snapshot
+import kotlinx.coroutines.flow.Flow
 import app.camera.agent.domain.CameraController
 import app.camera.agent.domain.LensFacing
 import app.camera.agent.infrastructure.preferences.SettingsRepository
@@ -14,6 +18,21 @@ class CameraAccessController(
     private val runtimeActive: () -> Boolean = { true },
 ) : CameraController by delegate {
     private val mutex = Mutex()
+
+    override suspend fun takeSnapshot(override: CameraConfigOverride?): Snapshot {
+        checkOverrideFront(override)
+        return delegate.takeSnapshot(override)
+    }
+
+    override suspend fun openStream(token: String, override: CameraConfigOverride?): Flow<Frame> {
+        checkOverrideFront(override)
+        return delegate.openStream(token, override)
+    }
+
+    private fun checkOverrideFront(override: CameraConfigOverride?) {
+        if (override?.facing == LensFacing.FRONT && settings.frontCameraDisabled)
+            throw SecurityException("Front camera is disabled on the device")
+    }
 
     override suspend fun setEnabled(enabled: Boolean) {
         throw SecurityException("Camera enable/disable is device-only")

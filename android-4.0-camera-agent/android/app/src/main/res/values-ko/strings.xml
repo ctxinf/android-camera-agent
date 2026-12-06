@@ -139,4 +139,6 @@
     <string name="cat_appearance">외관</string>
     <string name="pref_language">언어 / Language</string>
     <string name="language_follow_system">시스템 설정 사용</string>
+    <string name="ui_cli_download">CLI 다운로드</string>
+    <string name="ui_cli_download_description">이 기기에서 camera-agent 명령줄 클라이언트(Linux/macOS/Windows)를 직접 다운로드해 터미널이나 스크립트에서 카메라를 제어하세요.</string>
 </resources>

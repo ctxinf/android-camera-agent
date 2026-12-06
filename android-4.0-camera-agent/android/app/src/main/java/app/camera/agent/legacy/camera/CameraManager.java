@@ -880,6 +880,127 @@ public class CameraManager {
         return snapshotJpeg(timeoutMs, DEFAULT_JPEG_QUALITY);
     }
 
+    /**
+     * Temporary per-request camera settings. Null fields keep the
+     * configured value. Applying an override never writes Settings;
+     * the previous configuration is restored when the last temporary
+     * user finishes.
+     */
+    public static final class TempOverride {
+        public final Integer facing;
+        public final Integer width;
+        public final Integer height;
+        public final Integer rotationOffset;
+
+        public TempOverride(Integer facing, Integer width, Integer height, Integer rotationOffset) {
+            this.facing = facing;
+            this.width = width;
+            this.height = height;
+            this.rotationOffset = rotationOffset;
+        }
+
+        public boolean isEmpty() {
+            return facing == null && width == null && height == null && rotationOffset == null;
+        }
+    }
+
+    private final Object tempLock = new Object();
+    private int tempUsers;
+    private int savedFacing;
+    private int savedWidth;
+    private int savedHeight;
+    private int savedRotationOffset;
+
+    /**
+     * Start using temporary settings. The first temporary user saves
+     * the configured values; the camera reopens in place when the
+     * live configuration differs (leases are untouched). Pair every
+     * call with {@link #endTempOverride()}.
+     */
+    public void beginTempOverride(TempOverride ov) {
+        if (ov == null || ov.isEmpty()) {
+            return;
+        }
+        synchronized (tempLock) {
+            if (tempUsers == 0) {
+                savedFacing = facing;
+                savedWidth = requestedWidth;
+                savedHeight = requestedHeight;
+                savedRotationOffset = rotationOffset;
+            }
+            if (ov.facing != null) {
+                setFacing(ov.facing.intValue());
+            }
+            if (ov.width != null || ov.height != null) {
+                setPreviewSize(
+                        ov.width != null ? ov.width.intValue() : requestedWidth,
+                        ov.height != null ? ov.height.intValue() : requestedHeight);
+            }
+            if (ov.rotationOffset != null) {
+                setRotationOffset(ov.rotationOffset.intValue());
+            }
+            tempUsers++;
+        }
+        reconfigureAndWait(8000);
+    }
+
+    /** End temporary settings; the last user restores the saved configuration. */
+    public void endTempOverride() {
+        synchronized (tempLock) {
+            if (tempUsers <= 0) {
+                return;
+            }
+            tempUsers--;
+            if (tempUsers > 0) {
+                return;
+            }
+            setFacing(savedFacing);
+            setPreviewSize(savedWidth, savedHeight);
+            setRotationOffset(savedRotationOffset);
+        }
+        reconfigureAndWait(8000);
+    }
+
+    /** Like {@link #reconfigure()} but blocks until the reopen (if any) finished. */
+    private void reconfigureAndWait(long timeoutMs) {
+        final CountDownLatch done = new CountDownLatch(1);
+        handler.post(new Runnable() {
+            @Override public void run() {
+                synchronized (lock) {
+                    if (state != State.OPEN || camera == null) {
+                        done.countDown();
+                        return;
+                    }
+                }
+                if (configChanged()) {
+                    doClose();
+                    if (!doOpen()) {
+                        Log.e("temp override: reopen failed");
+                    }
+                }
+                done.countDown();
+            }
+        });
+        try {
+            done.await(timeoutMs, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /** As {@link #snapshotJpeg(long, int)}, with temporary per-request settings. */
+    public byte[] snapshotJpeg(long timeoutMs, int quality, TempOverride ov) {
+        if (ov == null || ov.isEmpty()) {
+            return snapshotJpeg(timeoutMs, quality);
+        }
+        beginTempOverride(ov);
+        try {
+            return snapshotJpeg(timeoutMs, quality);
+        } finally {
+            endTempOverride();
+        }
+    }
+
     /** As {@link #snapshotJpeg(long)}, with an explicit JPEG quality (10..100). */
     public byte[] snapshotJpeg(long timeoutMs, final int quality) {
         if (isAccessDenied()) {

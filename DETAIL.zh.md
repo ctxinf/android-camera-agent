@@ -44,6 +44,7 @@ HTTP 默认端口为 `8080`。下文的 `http://PHONE_IP:8080` 都要换成应�
 | --- | --- | --- |
 | `GET` | `/snapshot.jpg` | 获取一张 JPEG 图片 |
 | `GET` | `/video.mjpeg` | 观看 MJPEG 视频流 |
+| `GET` | `/cli` | 从设备下载 `camera-agent` CLI |
 | `GET` | `/api/status` | 读取设备与相机状态 JSON |
 | `GET`、`POST` | `/api/camera` | 读取相机配置或切换镜头 |
 | `POST` | `/mcp` | MCP 请求，需单独启用 MCP |
@@ -53,6 +54,7 @@ HTTP 默认端口为 `8080`。下文的 `http://PHONE_IP:8080` 都要换成应�
 ```bash
 curl http://PHONE_IP:8080/api/status
 curl http://PHONE_IP:8080/snapshot.jpg --output snapshot.jpg
+curl "http://PHONE_IP:8080/snapshot.jpg?facing=front&targetWidth=1920&jpegQuality=90" --output front.jpg
 curl --request POST http://PHONE_IP:8080/api/camera \
   --header 'Content-Type: application/json' \
   --data '{"facing":"back"}'
@@ -61,6 +63,10 @@ curl --request POST http://PHONE_IP:8080/api/camera \
 启用 HTTP 基本鉴权后，在 curl 中加 `--user YOUR_USERNAME`，随后按提示输入密码；浏览器打开图片时也会要求登录。
 
 8.0+ 版的 `/api/camera` 还接受 `targetWidth`、`targetHeight`、`targetFps`、`jpegQuality`、`rotationOffset`、`retentionGracePeriodSec` 等字段，并提供 `POST /api/v1/warmup`（例如 `{"durationSec":5}`）和 `GET /health`。Legacy 的 HTTP 相机配置接口只用于切换镜头。具体参数以所装版本的应用内接口说明和 MCP 工具声明为准。
+
+两个版本都支持在 `/snapshot.jpg` 与 `/video.mjpeg` 上用查询参数传**临时相机设置**：`facing`（`back`/`front`）、`targetWidth`、`targetHeight`、`targetFps`、`jpegQuality`、`rotationOffset`（8.0+ 还支持 `facing=external`）。它们只对本次请求生效，不改设备保存的配置；参数不合法返回 `400`。带临时设置的视频流运行期间，当前会话使用这些设置，流结束后恢复保存的配置。
+
+CLI 已内嵌在 app 中：打开 `http://PHONE_IP:8080/cli`（有路径前缀时带上前缀）即可直接从手机下载 Linux/macOS/Windows 的 `camera-agent`、校验和与安装脚本，鉴权与路径前缀规则与其它接口一致。
 
 ## MCP
 

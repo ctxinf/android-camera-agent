@@ -8,8 +8,8 @@ interface CameraController {
     val state: StateFlow<CameraState>
     val config: StateFlow<CameraConfig>
 
-    suspend fun takeSnapshot(): Snapshot
-    suspend fun openStream(token: String): Flow<Frame>
+    suspend fun takeSnapshot(override: CameraConfigOverride? = null): Snapshot
+    suspend fun openStream(token: String, override: CameraConfigOverride? = null): Flow<Frame>
     suspend fun closeStream(token: String)
     suspend fun attachPreview(surface: Surface)
     suspend fun detachPreview(surface: Surface)

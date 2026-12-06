@@ -139,4 +139,6 @@
     <string name="cat_appearance">Penampilan</string>
     <string name="pref_language">Bahasa / Language</string>
     <string name="language_follow_system">Ikut sistem</string>
+    <string name="ui_cli_download">Muat turun CLI</string>
+    <string name="ui_cli_download_description">Muat turun klien baris perintah camera-agent (Linux/macOS/Windows) terus dari peranti ini dan kawal kamera dari terminal atau skrip.</string>
 </resources>

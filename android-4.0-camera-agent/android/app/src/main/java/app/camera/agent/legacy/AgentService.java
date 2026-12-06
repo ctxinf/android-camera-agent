@@ -109,7 +109,7 @@ public class AgentService extends Service {
         applyCameraSettings();
         deviceStatus = new DeviceStatus(this, cameraManager, settings);
 
-        httpServer = new HttpServer(settings.httpPort(), cameraManager, settings, deviceStatus);
+        httpServer = new HttpServer(settings.httpPort(), cameraManager, settings, deviceStatus, getAssets());
         if ((settings.httpEnabled() || settings.mcpEnabled())) httpServer.start();
 
         mqttPublisher = new MqttStatusPublisher(this, settings, deviceStatus, cameraManager);
@@ -215,7 +215,7 @@ public class AgentService extends Service {
                     Thread.currentThread().interrupt();
                     return;
                 }
-                HttpServer fresh = new HttpServer(settings.httpPort(), cameraManager, settings, deviceStatus);
+                HttpServer fresh = new HttpServer(settings.httpPort(), cameraManager, settings, deviceStatus, getAssets());
                 if ((settings.httpEnabled() || settings.mcpEnabled())) fresh.start();
                 httpServer = fresh;
                 Log.i("http server restarted on :" + settings.httpPort());

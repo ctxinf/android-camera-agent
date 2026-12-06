@@ -68,6 +68,13 @@ class AppGraph(
         frameEncoder = frameEncoder,
         settingsRepository = settingsRepository,
         getHardwareLevel = { capabilities.firstOrNull()?.hardwareLevel },
+        cliAssetProvider = { name ->
+            try {
+                context.assets.open("cli/$name").use { it.readBytes() }
+            } catch (e: Exception) {
+                null
+            }
+        },
     )
 
     val mqttManager: app.camera.agent.adapters.mqtt.MqttManager =

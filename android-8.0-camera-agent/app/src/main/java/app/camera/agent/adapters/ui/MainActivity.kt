@@ -94,6 +94,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var chipCameraConfig: Chip
     private lateinit var chipWarmup: Chip
     private lateinit var chipHealth: Chip
+    private lateinit var chipCli: Chip
     private lateinit var tvEndpointSummary: TextView
 
     // Background Service Card (At Bottom)
@@ -175,6 +176,7 @@ class MainActivity : AppCompatActivity() {
         chipCameraConfig = findViewById(R.id.chipCameraConfig)
         chipWarmup = findViewById(R.id.chipWarmup)
         chipHealth = findViewById(R.id.chipHealth)
+        chipCli = findViewById(R.id.chipCli)
         tvEndpointSummary = findViewById(R.id.tvEndpointSummary)
 
         // Bottom Background Service Card
@@ -458,6 +460,18 @@ class MainActivity : AppCompatActivity() {
                 contentType = "application/json",
                 description = getString(R.string.ui_lightweight_service_health_probe_endpoint_password_free_access_is),
                 authRequired = false
+            )
+        }
+
+        chipCli.setOnClickListener {
+            wakeScreen()
+            showEndpointDetail(
+                title = "CLI Download",
+                path = "/cli",
+                method = "GET",
+                contentType = "text/html",
+                description = getString(R.string.ui_download_the_camera_agent_command_line_client_from_this_device),
+                authRequired = repo.authEnabled
             )
         }
     }

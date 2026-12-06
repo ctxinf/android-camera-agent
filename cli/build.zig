@@ -29,12 +29,15 @@ pub fn build(b: *std.Build) void {
     const options = b.addOptions();
     options.addOption([]const u8, "version", resolveVersion(b));
 
+    const strip = b.option(bool, "strip", "Strip debug info from the binary") orelse false;
+
     const exe = b.addExecutable(.{
         .name = "camera-agent",
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/main.zig"),
             .target = target,
             .optimize = optimize,
+            .strip = strip,
         }),
     });
     exe.root_module.addOptions("build_options", options);

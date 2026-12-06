@@ -5,6 +5,11 @@
 #   curl -fsSL https://raw.githubusercontent.com/ctxinf/android-camera-agent/main/install-cli.sh | sh
 #
 # Environment:
+#   CAMERA_AGENT_CLI_BASE  install from a device instead of GitHub,
+#                          e.g. http://100.101.102.158:8080/cli
+#                          (the app serves the CLI at /cli; set
+#                          CAMERA_AGENT_USER / CAMERA_AGENT_PASS too
+#                          when the device requires Basic Auth)
 #   CAMERA_AGENT_VERSION   release version to install, e.g. v1.1.1 or 1.1.1
 #                          (default: latest release; the CLI ships in the
 #                          same release and version as the app)
@@ -91,6 +96,33 @@ fetch_api() { # fetch_api <url> — like fetch_stdout, with the token if set
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
+# --- device mode: download from the phone's own /cli page ---------------------
+if [ -n "${CAMERA_AGENT_CLI_BASE:-}" ]; then
+  base="$(printf '%s' "$CAMERA_AGENT_CLI_BASE" | sed 's:/*$::')"
+  say "Installing camera-agent from device $base ..."
+  fetch_device() { # fetch_device <url> <dest>
+    if command -v curl >/dev/null 2>&1; then
+      if [ -n "${CAMERA_AGENT_USER:-}" ]; then
+        curl -fsSL -u "$CAMERA_AGENT_USER:${CAMERA_AGENT_PASS:-}" -o "$2" "$1"
+      else
+        curl -fsSL -o "$2" "$1"
+      fi
+    elif command -v wget >/dev/null 2>&1; then
+      if [ -n "${CAMERA_AGENT_USER:-}" ]; then
+        wget -q --user="$CAMERA_AGENT_USER" --password="${CAMERA_AGENT_PASS:-}" -O "$2" "$1"
+      else
+        wget -q -O "$2" "$1"
+      fi
+    else
+      die "need curl or wget to download"
+    fi
+  }
+  say "Downloading $base/$asset"
+  fetch_device "$base/$asset" "$tmp/$asset" || die "download failed: $base/$asset"
+  fetch_device "$base/SHA256SUMS.txt" "$tmp/SHA256SUMS.txt" || die "download failed: $base/SHA256SUMS.txt"
+  # fall through to verify + extract + install below
+else
+
 # --- resolve release tag -----------------------------------------------------
 if [ -n "${CAMERA_AGENT_VERSION:-}" ]; then
   tag="$CAMERA_AGENT_VERSION"
@@ -127,6 +159,7 @@ sums_url="$(grep -o '"browser_download_url"[[:space:]]*:[[:space:]]*"[^"]*SHA256
 say "Downloading $asset_url"
 fetch "$asset_url" "$tmp/$asset" || die "download failed: $asset_url"
 fetch "$sums_url" "$tmp/SHA256SUMS.txt" || die "download failed: $sums_url"
+fi
 
 expected="$(grep " $asset\$" "$tmp/SHA256SUMS.txt" | awk '{print $1}')"
 [ -n "$expected" ] || die "no checksum entry for $asset in SHA256SUMS.txt"

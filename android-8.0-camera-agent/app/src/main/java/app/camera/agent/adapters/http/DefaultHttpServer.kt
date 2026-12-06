@@ -3,7 +3,9 @@ package app.camera.agent.adapters.http
 import android.os.Build
 import android.os.SystemClock
 import app.camera.agent.camera.FrameEncoder
+import app.camera.agent.domain.CameraConfigOverride
 import app.camera.agent.domain.CameraController
+import app.camera.agent.domain.withOverride
 import app.camera.agent.domain.CameraState
 import app.camera.agent.domain.DeviceStatus
 import app.camera.agent.domain.LensFacing
@@ -47,6 +49,7 @@ class DefaultHttpServer(
     private val frameEncoder: FrameEncoder,
     private val settingsRepository: SettingsRepository,
     private val getHardwareLevel: () -> String? = { null },
+    private val cliAssetProvider: (String) -> ByteArray? = { null },
     private val dummyFrameProvider: (() -> ByteArray)? = null,
     private val serverScope: CoroutineScope = CoroutineScope(Dispatchers.IO + Job()),
     private val mcpHandler: McpHandler = McpHandler(
@@ -198,8 +201,10 @@ class DefaultHttpServer(
 
             val method = parts[0].uppercase()
             var path = parts[1]
+            var rawQuery: String? = null
             val queryIdx = path.indexOf('?')
             if (queryIdx >= 0) {
+                rawQuery = path.substring(queryIdx + 1)
                 path = path.substring(0, queryIdx)
             }
 
@@ -243,11 +248,23 @@ class DefaultHttpServer(
                 }
 
                 path == "/snapshot.jpg" || path == "/api/v1/snapshot" -> {
-                    handleSnapshot(output, isHead = (method == "HEAD"))
+                    val parsed = parseCameraOverride(output, rawQuery)
+                    if (parsed.failed) return
+                    handleSnapshot(output, isHead = (method == "HEAD"), override = parsed.override)
                 }
 
                 path == "/video.mjpeg" || path == "/api/v1/stream.mjpeg" -> {
-                    handleMjpegStream(client, output, isHead = (method == "HEAD"))
+                    val parsed = parseCameraOverride(output, rawQuery)
+                    if (parsed.failed) return
+                    handleMjpegStream(client, output, isHead = (method == "HEAD"), override = parsed.override)
+                }
+
+                path == "/cli" -> {
+                    handleCliIndex(output, isHead = (method == "HEAD"))
+                }
+
+                path.startsWith("/cli/") -> {
+                    handleCliAsset(output, path.substring("/cli/".length), isHead = (method == "HEAD"))
                 }
 
                 path == "/mcp" || path == "/api/mcp" || path == "/api/v1/mcp" -> {
@@ -337,7 +354,7 @@ class DefaultHttpServer(
         out.flush()
     }
 
-    private fun handleSnapshot(out: OutputStream, isHead: Boolean = false) {
+    private fun handleSnapshot(out: OutputStream, isHead: Boolean = false, override: CameraConfigOverride? = null) {
         if (!cameraController.config.value.enabled) {
             val dummyBytes = dummyFrameProvider?.invoke() ?: DummyFrameGenerator.createDummyJpeg()
             val header = "HTTP/1.1 200 OK\r\n" +
@@ -366,7 +383,7 @@ class DefaultHttpServer(
 
         try {
             val snapshot: Snapshot = runBlocking {
-                cameraController.takeSnapshot()
+                cameraController.takeSnapshot(override)
             }
 
             val header = "HTTP/1.1 200 OK\r\n" +
@@ -378,13 +395,19 @@ class DefaultHttpServer(
             out.write(header.toByteArray(Charsets.US_ASCII))
             out.write(snapshot.jpegBytes)
             out.flush()
+        } catch (e: SecurityException) {
+            sendError(out, 403, e.message ?: "Camera access denied")
         } catch (e: Exception) {
             AppLog.e("Failed to capture snapshot for HTTP request: ${e.message}", e)
             sendError(out, 503, "Camera Unavailable: ${e.message}")
         }
     }
 
-    private fun handleMjpegStream(client: Socket, out: OutputStream, isHead: Boolean = false) {
+    private fun handleMjpegStream(client: Socket, out: OutputStream, isHead: Boolean = false, override: CameraConfigOverride? = null) {
+        if (override?.facing == LensFacing.FRONT && settingsRepository.frontCameraDisabled) {
+            sendError(out, 403, "Front camera is disabled on the device")
+            return
+        }
         val header = "HTTP/1.1 200 OK\r\n" +
                 "Content-Type: multipart/x-mixed-replace; boundary=$BOUNDARY\r\n" +
                 "Cache-Control: no-cache, no-store, must-revalidate\r\n" +
@@ -410,7 +433,7 @@ class DefaultHttpServer(
                             jpegBytes = dummyFrameProvider?.invoke() ?: DummyFrameGenerator.createDummyJpeg()
                         } else {
                             if (collector == null) {
-                                val flow = try { cameraController.openStream(token) }
+                                val flow = try { cameraController.openStream(token, override) }
                                 catch (e: app.camera.agent.domain.CameraDisabledException) { continue }
                                 collector = launch { flow.collect { frames.trySend(it) } }
                             }
@@ -427,10 +450,11 @@ class DefaultHttpServer(
                             lastFrameAt = SystemClock.elapsedRealtime()
                             if (!cameraController.config.value.enabled) continue
                             val now = SystemClock.elapsedRealtime()
-                            val interval = 1000L / cameraController.config.value.targetFps.coerceIn(1, 30)
+                            val effective = cameraController.config.value.withOverride(override)
+                            val interval = 1000L / effective.targetFps.coerceIn(1, 30)
                             if (now - lastSentTime < interval - 8) continue
                             lastSentTime = now
-                            jpegBytes = frameEncoder.encodeToJpeg(frame, cameraController.config.value.jpegQuality)
+                            jpegBytes = frameEncoder.encodeToJpeg(frame, effective.jpegQuality)
                             if (!cameraController.config.value.enabled) continue
                         }
                         val partHeader = "$DELIMITER\r\nContent-Type: image/jpeg\r\n" +
@@ -450,6 +474,138 @@ class DefaultHttpServer(
         } catch (e: Exception) {
             AppLog.d("MJPEG stream closed: ${e.message}")
         }
+    }
+
+    /**
+     * Parse temporary camera settings from a query string, e.g.
+     * `?facing=front&targetWidth=1920&jpegQuality=90`. They apply to
+     * this request only and never change the stored configuration.
+     * The result's override is null when no camera parameter is
+     * present; `failed` is set after sending a 400 for an invalid
+     * value.
+     */
+    private class OverrideParse(val override: CameraConfigOverride?, val failed: Boolean)
+
+    private fun parseCameraOverride(out: OutputStream, rawQuery: String?): OverrideParse {
+        var parseFailed = false
+        if (rawQuery.isNullOrEmpty()) return OverrideParse(null, false)
+        val params = mutableMapOf<String, String>()
+        for (pair in rawQuery.split('&')) {
+            if (pair.isEmpty()) continue
+            val eq = pair.indexOf('=')
+            val key = if (eq >= 0) pair.substring(0, eq) else pair
+            val value = if (eq >= 0) pair.substring(eq + 1) else ""
+            params[urlDecode(key)] = urlDecode(value)
+        }
+
+        fun intParam(name: String, min: Int, max: Int): Int? {
+            val raw = params[name] ?: return null
+            val v = raw.toIntOrNull()
+            if (v == null || v < min || v > max) {
+                parseFailed = true
+                sendError(out, 400, "Invalid $name '$raw' (want an integer $min..$max)")
+                return null
+            }
+            return v
+        }
+
+        var facing: LensFacing? = null
+        params["facing"]?.let { raw ->
+            facing = try {
+                LensFacing.valueOf(raw.uppercase())
+            } catch (e: Exception) {
+                sendError(out, 400, "Invalid facing '$raw' (want back, front or external)")
+                return OverrideParse(null, true)
+            }
+        }
+        val override = CameraConfigOverride(
+            facing = facing,
+            targetWidth = intParam("targetWidth", 16, 16384),
+            targetHeight = intParam("targetHeight", 16, 16384),
+            targetFps = intParam("targetFps", 1, 240),
+            jpegQuality = intParam("jpegQuality", 10, 100),
+            rotationOffset = intParam("rotationOffset", -360, 360),
+        )
+        if (parseFailed) return OverrideParse(null, true)
+        return OverrideParse(if (override.isEmpty) null else override, false)
+    }
+
+    private fun urlDecode(s: String): String =
+        try {
+            java.net.URLDecoder.decode(s, "UTF-8")
+        } catch (e: Exception) {
+            s
+        }
+
+    // --- CLI downloads -------------------------------------------------------
+
+    private val cliAssets = listOf(
+        "camera-agent-cli-linux-x86_64.tar.gz",
+        "camera-agent-cli-linux-aarch64.tar.gz",
+        "camera-agent-cli-macos-x86_64.tar.gz",
+        "camera-agent-cli-macos-aarch64.tar.gz",
+        "camera-agent-cli-windows-x86_64.zip",
+        "SHA256SUMS.txt",
+        "install-cli.sh",
+    )
+
+    private fun handleCliIndex(out: OutputStream, isHead: Boolean = false) {
+        val embedded = cliAssetProvider("SHA256SUMS.txt") != null
+        val links = cliAssets.joinToString("\n") { name ->
+            "<li><a href=\"cli/$name\">$name</a></li>"
+        }
+        val body = """
+            <!DOCTYPE html>
+            <html><head><meta charset="utf-8"><title>camera-agent CLI</title></head>
+            <body>
+            <h1>camera-agent CLI</h1>
+            <p>Download the command-line client for your computer, then control
+            this camera from a terminal or script. Start with
+            <code>camera-agent guide</code>.</p>
+            ${if (embedded) "<ul>\n$links\n</ul>" else "<p>CLI binaries are not embedded in this build.</p>"}
+            <p>Install from this device (Linux/macOS):</p>
+            <pre id="install">curl -fsSL <span class="base"></span>/install-cli.sh | CAMERA_AGENT_CLI_BASE=<span class="base"></span> sh</pre>
+            <script>
+            document.querySelectorAll('.base').forEach(function(el){ el.textContent = location.origin + location.pathname.replace(/\/$/,''); });
+            </script>
+            </body></html>
+            """.trimIndent()
+        val bytes = body.toByteArray(Charsets.UTF_8)
+        val header = "HTTP/1.1 200 OK\r\n" +
+                "Content-Type: text/html; charset=utf-8\r\n" +
+                "Content-Length: ${bytes.size}\r\n" +
+                "Cache-Control: no-cache, no-store\r\n" +
+                "Connection: close\r\n\r\n"
+        out.write(header.toByteArray(Charsets.US_ASCII))
+        if (!isHead) out.write(bytes)
+        out.flush()
+    }
+
+    private fun handleCliAsset(out: OutputStream, name: String, isHead: Boolean = false) {
+        if (name !in cliAssets) {
+            sendError(out, 404, "Not Found")
+            return
+        }
+        val bytes = cliAssetProvider(name)
+        if (bytes == null) {
+            sendError(out, 404, "CLI assets are not embedded in this build")
+            return
+        }
+        val contentType = when {
+            name.endsWith(".tar.gz") -> "application/gzip"
+            name.endsWith(".zip") -> "application/zip"
+            name.endsWith(".sh") -> "text/x-shellscript; charset=utf-8"
+            else -> "text/plain; charset=utf-8"
+        }
+        val header = "HTTP/1.1 200 OK\r\n" +
+                "Content-Type: $contentType\r\n" +
+                "Content-Disposition: attachment; filename=\"$name\"\r\n" +
+                "Content-Length: ${bytes.size}\r\n" +
+                "Cache-Control: no-cache, no-store\r\n" +
+                "Connection: close\r\n\r\n"
+        out.write(header.toByteArray(Charsets.US_ASCII))
+        if (!isHead) out.write(bytes)
+        out.flush()
     }
 
     private fun handleStatus(out: OutputStream) {

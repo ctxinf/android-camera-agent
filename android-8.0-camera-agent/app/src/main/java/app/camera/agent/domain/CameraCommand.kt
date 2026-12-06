@@ -7,11 +7,13 @@ import kotlinx.coroutines.flow.Flow
 sealed interface CameraCommand {
     data class Snapshot(
         val response: CompletableDeferred<app.camera.agent.domain.Snapshot>,
+        val override: CameraConfigOverride? = null,
     ) : CameraCommand
 
     data class OpenStream(
         val token: String,
         val response: CompletableDeferred<Flow<Frame>>,
+        val override: CameraConfigOverride? = null,
     ) : CameraCommand
 
     data class CloseStream(

@@ -2,10 +2,12 @@ package app.camera.agent.camera
 
 import app.cash.turbine.test
 import app.camera.agent.domain.CameraConfig
+import app.camera.agent.domain.CameraConfigOverride
 import app.camera.agent.domain.CameraDisabledException
 import app.camera.agent.domain.CameraState
 import app.camera.agent.domain.Frame
 import app.camera.agent.domain.LensFacing
+import app.camera.agent.domain.Size
 import app.camera.agent.domain.Size
 import app.camera.agent.fake_camera.FakeCameraBackend
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -513,5 +515,86 @@ class CameraCoordinatorTest {
         // Grace period expired, camera closes
         assertFalse(fakeBackend.isOpened)
         assertEquals(CameraState.Closed, coordinator.state.value)
+    }
+
+    @Test
+    fun `snapshot with override uses temporary facing and size without changing stored config`() = runTest {
+        val fakeBackend = FakeCameraBackend()
+        val coordinator = createCoordinator(fakeBackend)
+        runCurrent()
+
+        val snapshotDeferred = async {
+            coordinator.takeSnapshot(
+                CameraConfigOverride(facing = LensFacing.FRONT, targetWidth = 640, targetHeight = 480)
+            )
+        }
+        runCurrent()
+
+        // Front camera (id 1) opened with the override size
+        assertEquals("1", fakeBackend.lastOpenedCameraId)
+        assertEquals(Size(640, 480), fakeBackend.lastPlan?.outputSize)
+        // Stored config is untouched
+        assertEquals(LensFacing.BACK, coordinator.config.value.facing)
+        assertEquals(1280, coordinator.config.value.targetWidth)
+
+        fakeBackend.emitFrame(data = byteArrayOf(1, 2, 3), width = 640, height = 480, rotation = 0)
+        runCurrent()
+        val snapshot = snapshotDeferred.await()
+        assertEquals(640, snapshot.width)
+        assertEquals(LensFacing.BACK, coordinator.config.value.facing)
+    }
+
+    @Test
+    fun `plain snapshot after override snapshot returns to stored config`() = runTest {
+        val fakeBackend = FakeCameraBackend()
+        val coordinator = createCoordinator(fakeBackend)
+        runCurrent()
+
+        val first = async {
+            coordinator.takeSnapshot(CameraConfigOverride(facing = LensFacing.FRONT))
+        }
+        runCurrent()
+        assertEquals("1", fakeBackend.lastOpenedCameraId)
+        fakeBackend.emitFrame(data = byteArrayOf(1), width = 1280, height = 720, rotation = 0)
+        runCurrent()
+        first.await()
+        runCurrent()
+        assertEquals(CameraState.Closed, coordinator.state.value)
+
+        val second = async { coordinator.takeSnapshot() }
+        runCurrent()
+        // Back to the stored back camera
+        assertEquals("0", fakeBackend.lastOpenedCameraId)
+        fakeBackend.emitFrame(data = byteArrayOf(2), width = 1280, height = 720, rotation = 0)
+        runCurrent()
+        second.await()
+    }
+
+    @Test
+    fun `stream override reopens with temporary plan and closing restores stored plan`() = runTest {
+        val fakeBackend = FakeCameraBackend()
+        val coordinator = createCoordinator(fakeBackend)
+        runCurrent()
+
+        val flow = coordinator.openStream("tok", CameraConfigOverride(facing = LensFacing.FRONT))
+        runCurrent()
+        assertEquals("1", fakeBackend.lastOpenedCameraId)
+        assertEquals(LensFacing.BACK, coordinator.config.value.facing)
+
+        val received = async { flow.first() }
+        runCurrent()
+        fakeBackend.emitFrame(data = byteArrayOf(7), width = 1280, height = 720, rotation = 0)
+        runCurrent()
+        assertEquals(1280, received.await().width)
+
+        coordinator.closeStream("tok")
+        runCurrent()
+
+        val snapshotDeferred = async { coordinator.takeSnapshot() }
+        runCurrent()
+        assertEquals("0", fakeBackend.lastOpenedCameraId)
+        fakeBackend.emitFrame(data = byteArrayOf(8), width = 1280, height = 720, rotation = 0)
+        runCurrent()
+        snapshotDeferred.await()
     }
 }

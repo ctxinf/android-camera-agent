@@ -44,6 +44,7 @@ Both versions provide these endpoints:
 | --- | --- | --- |
 | `GET` | `/snapshot.jpg` | One JPEG image |
 | `GET` | `/video.mjpeg` | Live MJPEG stream |
+| `GET` | `/cli` | Download the `camera-agent` CLI from the device |
 | `GET` | `/api/status` | Device and camera status as JSON |
 | `GET`, `POST` | `/api/camera` | Read camera settings or switch the selected lens |
 | `POST` | `/mcp` | MCP requests; enable MCP separately |
@@ -61,6 +62,10 @@ curl --request POST http://PHONE_IP:8080/api/camera \
 When HTTP basic authentication is enabled, add `--user YOUR_USERNAME` to curl; it will prompt for the password. Browser image requests will also ask for credentials.
 
 The 8.0+ version additionally accepts camera configuration fields such as `targetWidth`, `targetHeight`, `targetFps`, `jpegQuality`, `rotationOffset`, and `retentionGracePeriodSec` at `/api/camera`. It also provides `POST /api/v1/warmup` with `{"durationSec":5}` and `GET /health`. Legacy's HTTP camera configuration endpoint changes lens selection only. Use the interface descriptions in the app and the MCP tool schemas for the version you installed.
+
+Both versions accept **temporary per-request camera settings** as query parameters on `/snapshot.jpg` and `/video.mjpeg`: `facing` (`back`/`front`), `targetWidth`, `targetHeight`, `targetFps`, `jpegQuality`, and `rotationOffset` (8.0+ also accepts `facing=external`). They apply to that request only — the stored configuration is not changed — and an invalid value returns `400`. Example: `curl "http://PHONE_IP:8080/snapshot.jpg?facing=front&targetWidth=1920&jpegQuality=90"`. While a stream with temporary settings is running, the live session uses them; the stored settings return when it ends.
+
+The CLI is embedded in the app: open `http://PHONE_IP:8080/cli` (with your path prefix, if set) to download the `camera-agent` binaries, checksums, and installer for Linux, macOS, and Windows directly from the phone. The same Basic Auth and path-prefix rules apply.
 
 ## MCP
 

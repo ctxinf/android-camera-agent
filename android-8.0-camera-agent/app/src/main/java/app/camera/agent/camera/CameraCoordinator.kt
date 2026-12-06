@@ -3,6 +3,8 @@ package app.camera.agent.camera
 import android.view.Surface
 import app.camera.agent.domain.CameraCommand
 import app.camera.agent.domain.CameraConfig
+import app.camera.agent.domain.CameraConfigOverride
+import app.camera.agent.domain.withOverride
 import app.camera.agent.domain.CameraConfigurationException
 import app.camera.agent.domain.CameraController
 import app.camera.agent.domain.CameraDisabledException
@@ -74,8 +76,68 @@ class CameraCoordinator(
     private var currentCameraId: String? = null
     private var isRepeating = false
 
-    private val pendingSnapshots = mutableListOf<CompletableDeferred<Snapshot>>()
-    private val activeStreams = mutableMapOf<String, MutableSharedFlow<Frame>>()
+    private data class PendingSnapshot(
+        val response: CompletableDeferred<Snapshot>,
+        val override: CameraConfigOverride?,
+    )
+
+    private data class StreamEntry(
+        val flow: MutableSharedFlow<Frame>,
+        val override: CameraConfigOverride?,
+    )
+
+    private val pendingSnapshots = mutableListOf<PendingSnapshot>()
+    private val activeStreams = mutableMapOf<String, StreamEntry>()
+
+    /**
+     * Temporary per-request settings for the live session. The most
+     * recent snapshot/stream request that carries an override defines
+     * it; it is dropped when the last override consumer leaves. The
+     * stored [_config] is never modified by overrides.
+     */
+    private var sessionOverride: CameraConfigOverride? = null
+
+    /** The effective config the current session plan was built from. */
+    private var currentPlanConfig: CameraConfig? = null
+
+    private fun effectiveConfig(): CameraConfig = _config.value.withOverride(sessionOverride)
+
+    private fun planFieldsDiffer(a: CameraConfig?, b: CameraConfig): Boolean =
+        a == null || a.facing != b.facing || a.targetWidth != b.targetWidth ||
+            a.targetHeight != b.targetHeight || a.targetFps != b.targetFps ||
+            a.rotationOffset != b.rotationOffset
+
+    /** Adopt [override] as the session override, reopening if the plan must change. */
+    private suspend fun adoptSessionOverride(override: CameraConfigOverride?) {
+        if (sessionOverride == override) return
+        sessionOverride = override
+        if ((_state.value is CameraState.Active || _state.value is CameraState.Retained) &&
+            planFieldsDiffer(currentPlanConfig, effectiveConfig())
+        ) {
+            reopenWithUpdatedPlan()
+        }
+    }
+
+    /**
+     * A consumer carrying an override defines the session override. A
+     * plain consumer only clears a stale override when no override
+     * consumer is active, so it never yanks a running stream's
+     * temporary settings.
+     */
+    private suspend fun adoptForNewConsumer(override: CameraConfigOverride?) {
+        if (override != null) {
+            adoptSessionOverride(override)
+        } else if (activeStreams.values.none { it.override != null }) {
+            adoptSessionOverride(null)
+        }
+    }
+
+    /** Recompute the session override from the consumers that remain. */
+    private suspend fun recomputeSessionOverride() {
+        val remaining = activeStreams.values.firstNotNullOfOrNull { it.override }
+            ?: pendingSnapshots.firstNotNullOfOrNull { it.override }
+        adoptSessionOverride(remaining)
+    }
     private val attachedPreviewSurfaces = mutableSetOf<Surface>()
     private var idleCloseJob: Job? = null
 
@@ -121,9 +183,9 @@ class CameraCoordinator(
 
     // --- CameraController API ---
 
-    override suspend fun takeSnapshot(): Snapshot {
+    override suspend fun takeSnapshot(override: CameraConfigOverride?): Snapshot {
         val deferred = CompletableDeferred<Snapshot>()
-        actionChannel.send(Action.Command(CameraCommand.Snapshot(deferred)))
+        actionChannel.send(Action.Command(CameraCommand.Snapshot(deferred, override)))
         return try {
             withTimeout(snapshotTimeoutMs) {
                 deferred.await()
@@ -138,9 +200,9 @@ class CameraCoordinator(
         }
     }
 
-    override suspend fun openStream(token: String): Flow<Frame> {
+    override suspend fun openStream(token: String, override: CameraConfigOverride?): Flow<Frame> {
         val deferred = CompletableDeferred<Flow<Frame>>()
-        actionChannel.send(Action.Command(CameraCommand.OpenStream(token, deferred)))
+        actionChannel.send(Action.Command(CameraCommand.OpenStream(token, deferred, override)))
         return deferred.await()
     }
 
@@ -192,7 +254,8 @@ class CameraCoordinator(
                     return
                 }
                 cancelIdleCloseTimer()
-                pendingSnapshots.add(command.response)
+                adoptForNewConsumer(command.override)
+                pendingSnapshots.add(PendingSnapshot(command.response, command.override))
                 ensureCameraStarted()
             }
 
@@ -202,9 +265,10 @@ class CameraCoordinator(
                     return
                 }
                 cancelIdleCloseTimer()
+                adoptForNewConsumer(command.override)
                 val existing = activeStreams[command.token]
                 if (existing != null) {
-                    command.response.complete(wrapStreamFlow(command.token, existing))
+                    command.response.complete(wrapStreamFlow(command.token, existing.flow))
                     return
                 }
 
@@ -213,7 +277,7 @@ class CameraCoordinator(
                     extraBufferCapacity = 1,
                     onBufferOverflow = BufferOverflow.DROP_OLDEST,
                 )
-                activeStreams[command.token] = streamFlow
+                activeStreams[command.token] = StreamEntry(streamFlow, command.override)
                 command.response.complete(wrapStreamFlow(command.token, streamFlow))
 
                 ensureCameraStarted()
@@ -222,6 +286,7 @@ class CameraCoordinator(
 
             is CameraCommand.CloseStream -> {
                 activeStreams.remove(command.token)
+                recomputeSessionOverride()
                 updateActiveStateIfActive()
                 checkIdleAndApplyRetention()
             }
@@ -272,19 +337,15 @@ class CameraCoordinator(
             }
 
             is CameraCommand.UpdateConfig -> {
-                val oldConfig = _config.value
                 val newConfig = command.config
                 _config.value = newConfig
 
                 if (_state.value is CameraState.Active || _state.value is CameraState.Retained) {
-                    val facingChanged = oldConfig.facing != newConfig.facing
-                    val sizeChanged = oldConfig.targetWidth != newConfig.targetWidth ||
-                            oldConfig.targetHeight != newConfig.targetHeight
-                    if (facingChanged || sizeChanged || oldConfig.rotationOffset != newConfig.rotationOffset) {
+                    if (planFieldsDiffer(currentPlanConfig, effectiveConfig())) {
                         reopenWithUpdatedPlan()
                     } else {
                         try {
-                            backend.updateRequest(newConfig)
+                            backend.updateRequest(effectiveConfig())
                         } catch (e: Exception) {
                             AppLog.w("Failed to update camera request config", e)
                         }
@@ -299,6 +360,7 @@ class CameraCoordinator(
                 _config.value = _config.value.copy(enabled = isNowEnabled)
 
                 if (!isNowEnabled) {
+                    sessionOverride = null
                     cancelIdleCloseTimer()
                     val ex = CameraDisabledException()
                     failAllPendingSnapshots(ex)
@@ -316,6 +378,7 @@ class CameraCoordinator(
             }
 
             is CameraCommand.Shutdown -> {
+                sessionOverride = null
                 cancelIdleCloseTimer()
                 failAllPendingSnapshots(CameraUnavailableException("Camera service is shutting down"))
                 activeStreams.clear()
@@ -360,26 +423,28 @@ class CameraCoordinator(
                 cleanInactiveSnapshots()
                 val frame = event.frame
 
-                // 1. Deliver frame to all pending snapshots once AE has converged
+                // 1. Deliver frame to all pending snapshots once AE has converged.
+                // Each snapshot is encoded with its own effective quality.
                 if (pendingSnapshots.isNotEmpty() && event.isAeConverged) {
-                    val jpegBytes = frameEncoder.encodeToJpeg(frame, _config.value.jpegQuality)
-                    val snapshot = Snapshot(
-                        jpegBytes = jpegBytes,
-                        width = frame.width,
-                        height = frame.height,
-                        rotation = frame.rotation,
-                    )
-                    for (deferred in pendingSnapshots) {
-                        if (deferred.isActive) {
-                            deferred.complete(snapshot)
+                    for (pending in pendingSnapshots) {
+                        if (pending.response.isActive) {
+                            val quality = _config.value.withOverride(pending.override).jpegQuality
+                            val snapshot = Snapshot(
+                                jpegBytes = frameEncoder.encodeToJpeg(frame, quality),
+                                width = frame.width,
+                                height = frame.height,
+                                rotation = frame.rotation,
+                            )
+                            pending.response.complete(snapshot)
                         }
                     }
                     pendingSnapshots.clear()
+                    recomputeSessionOverride()
                 }
 
                 // 2. Deliver frame to active streams
                 for (stream in activeStreams.values) {
-                    stream.tryEmit(frame)
+                    stream.flow.tryEmit(frame)
                 }
 
                 // 3. If no consumers left, trigger retention decision (e.g. low power close)
@@ -431,13 +496,13 @@ class CameraCoordinator(
     }
 
     private fun cleanInactiveSnapshots() {
-        pendingSnapshots.removeAll { !it.isActive }
+        pendingSnapshots.removeAll { !it.response.isActive }
     }
 
     private fun failAllPendingSnapshots(throwable: Throwable) {
-        for (deferred in pendingSnapshots) {
-            if (deferred.isActive) {
-                deferred.completeExceptionally(throwable)
+        for (pending in pendingSnapshots) {
+            if (pending.response.isActive) {
+                pending.response.completeExceptionally(throwable)
             }
         }
         pendingSnapshots.clear()
@@ -491,8 +556,9 @@ class CameraCoordinator(
             return
         }
 
+        val planConfig = effectiveConfig()
         val plan = try {
-            sessionPlanner.plan(capabilities, _config.value, attachedPreviewSurfaces.firstOrNull())
+            sessionPlanner.plan(capabilities, planConfig, attachedPreviewSurfaces.firstOrNull())
         } catch (e: Exception) {
             val msg = "Failed to plan capture session: ${e.message}"
             AppLog.e(msg, e)
@@ -502,6 +568,7 @@ class CameraCoordinator(
         }
 
         currentSessionPlan = plan
+        currentPlanConfig = planConfig
         currentCameraId = plan.cameraId
         _state.value = CameraState.Opening(plan.cameraId)
 
@@ -531,6 +598,7 @@ class CameraCoordinator(
     }
 
     private suspend fun stopRepeatingAndCloseBackend() {
+        currentPlanConfig = null
         if (isRepeating) {
             try {
                 backend.stopRepeating()
@@ -551,6 +619,7 @@ class CameraCoordinator(
             val decision = retentionPolicy.decide(RetentionInput(activeConsumers = 0, idleDurationMs = 0))
             when (decision) {
                 RetentionDecision.CLOSE_IMMEDIATELY -> {
+                    sessionOverride = null
                     cancelIdleCloseTimer()
                     _state.value = CameraState.Closing
                     stopRepeatingAndCloseBackend()
@@ -586,6 +655,7 @@ class CameraCoordinator(
         if (generation != currentGeneration.get()) return
         cancelIdleCloseTimer()
         if (!hasDirectConsumers() && (_state.value is CameraState.Active || _state.value is CameraState.Retained)) {
+            sessionOverride = null
             AppLog.i("CameraCoordinator: retention grace period expired with no active consumers, closing backend")
             _state.value = CameraState.Closing
             stopRepeatingAndCloseBackend()

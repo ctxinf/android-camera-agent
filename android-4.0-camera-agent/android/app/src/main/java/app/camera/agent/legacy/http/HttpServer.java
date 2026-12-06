@@ -48,6 +48,7 @@ public class HttpServer implements Runnable {
     private final Settings settings;
     private final app.camera.agent.legacy.DeviceStatus deviceStatus;
     private final McpServer mcpServer;
+    private final android.content.res.AssetManager assets;
 
     private volatile boolean running;
     private ServerSocket serverSocket;
@@ -55,11 +56,13 @@ public class HttpServer implements Runnable {
     private ThreadPoolExecutor workers;
 
     public HttpServer(int port, CameraManager cameraManager, Settings settings,
-                      app.camera.agent.legacy.DeviceStatus deviceStatus) {
+                      app.camera.agent.legacy.DeviceStatus deviceStatus,
+                      android.content.res.AssetManager assets) {
         this.port = port;
         this.cameraManager = cameraManager;
         this.settings = settings;
         this.deviceStatus = deviceStatus;
+        this.assets = assets;
         this.mcpServer = new McpServer(cameraManager, settings);
     }
 
@@ -209,8 +212,10 @@ public class HttpServer implements Runnable {
             }
             String method = parts[0];
             String path = parts[1];
+            String rawQuery = null;
             int q = path.indexOf('?');
             if (q >= 0) {
+                rawQuery = path.substring(q + 1);
                 path = path.substring(0, q);
             }
 
@@ -266,9 +271,17 @@ public class HttpServer implements Runnable {
                         mcpServer.handle(reqBody, mcpVersion, mcpMethod, mcpName);
                 sendJson(out, r.status, r.body);
             } else if ("/snapshot.jpg".equals(path)) {
-                serveSnapshot(out);
+                TempParams tp = parseTempParams(out, rawQuery);
+                if (tp == null) return;
+                serveSnapshot(out, tp);
             } else if ("/video.mjpeg".equals(path)) {
-                serveMjpeg(client, out);
+                TempParams tp = parseTempParams(out, rawQuery);
+                if (tp == null) return;
+                serveMjpeg(client, out, tp);
+            } else if ("/cli".equals(path)) {
+                serveCliIndex(out, "HEAD".equals(method));
+            } else if (path.startsWith("/cli/")) {
+                serveCliAsset(out, path.substring("/cli/".length()), "HEAD".equals(method));
             } else if ("/api/status".equals(path)) {
                 serveStatus(out);
             } else if ("/api/camera".equals(path)) {
@@ -297,8 +310,199 @@ public class HttpServer implements Runnable {
         }
     }
 
-    private void serveSnapshot(OutputStream out) throws IOException {
-        byte[] jpeg = cameraManager.snapshotJpeg(8000, settings.jpegQuality());
+    /** Temporary per-request camera settings parsed from a query string. */
+    private static final class TempParams {
+        CameraManager.TempOverride override;
+        Integer quality;
+        Integer fps;
+    }
+
+    /**
+     * Parse temporary camera settings (facing, targetWidth,
+     * targetHeight, targetFps, jpegQuality, rotationOffset) from a
+     * query string. They apply to this request only. Returns null
+     * after sending a 400 for an invalid value.
+     */
+    private TempParams parseTempParams(OutputStream out, String rawQuery) throws IOException {
+        TempParams tp = new TempParams();
+        if (rawQuery == null || rawQuery.length() == 0) {
+            return tp;
+        }
+        java.util.Map<String, String> params = new java.util.HashMap<String, String>();
+        for (String pair : rawQuery.split("&")) {
+            if (pair.length() == 0) continue;
+            int eq = pair.indexOf('=');
+            String key = eq >= 0 ? pair.substring(0, eq) : pair;
+            String value = eq >= 0 ? pair.substring(eq + 1) : "";
+            params.put(urlDecode(key), urlDecode(value));
+        }
+        Integer facing = null;
+        String facingRaw = params.get("facing");
+        if (facingRaw != null) {
+            if ("front".equalsIgnoreCase(facingRaw)) {
+                facing = Integer.valueOf(android.hardware.Camera.CameraInfo.CAMERA_FACING_FRONT);
+            } else if ("back".equalsIgnoreCase(facingRaw)) {
+                facing = Integer.valueOf(android.hardware.Camera.CameraInfo.CAMERA_FACING_BACK);
+            } else {
+                sendError(out, 400, "Invalid facing '" + facingRaw + "' (want back or front)");
+                return null;
+            }
+        }
+        Integer width = intParam(out, params, "targetWidth", 16, 16384);
+        if (width == null && params.containsKey("targetWidth")) return null;
+        Integer height = intParam(out, params, "targetHeight", 16, 16384);
+        if (height == null && params.containsKey("targetHeight")) return null;
+        Integer fps = intParam(out, params, "targetFps", 1, 240);
+        if (fps == null && params.containsKey("targetFps")) return null;
+        Integer quality = intParam(out, params, "jpegQuality", 10, 100);
+        if (quality == null && params.containsKey("jpegQuality")) return null;
+        Integer rotation = intParam(out, params, "rotationOffset", -360, 360);
+        if (rotation == null && params.containsKey("rotationOffset")) return null;
+
+        CameraManager.TempOverride ov =
+                new CameraManager.TempOverride(facing, width, height, rotation);
+        tp.override = ov.isEmpty() ? null : ov;
+        tp.quality = quality;
+        tp.fps = fps;
+        return tp;
+    }
+
+    private Integer intParam(OutputStream out, java.util.Map<String, String> params,
+                             String name, int min, int max) throws IOException {
+        String raw = params.get(name);
+        if (raw == null) {
+            return null;
+        }
+        try {
+            int v = Integer.parseInt(raw);
+            if (v < min || v > max) {
+                throw new NumberFormatException("range");
+            }
+            return Integer.valueOf(v);
+        } catch (NumberFormatException e) {
+            sendError(out, 400, "Invalid " + name + " '" + raw + "' (want an integer " + min + ".." + max + ")");
+            return null;
+        }
+    }
+
+    private static String urlDecode(String s) {
+        try {
+            return java.net.URLDecoder.decode(s, "UTF-8");
+        } catch (Exception e) {
+            return s;
+        }
+    }
+
+    // --- CLI downloads -------------------------------------------------------
+
+    private static final String[] CLI_ASSETS = {
+            "camera-agent-cli-linux-x86_64.tar.gz",
+            "camera-agent-cli-linux-aarch64.tar.gz",
+            "camera-agent-cli-macos-x86_64.tar.gz",
+            "camera-agent-cli-macos-aarch64.tar.gz",
+            "camera-agent-cli-windows-x86_64.zip",
+            "SHA256SUMS.txt",
+            "install-cli.sh",
+    };
+
+    private byte[] readCliAsset(String name) {
+        if (assets == null) {
+            return null;
+        }
+        InputStream in = null;
+        try {
+            in = assets.open("cli/" + name);
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                bos.write(buf, 0, n);
+            }
+            return bos.toByteArray();
+        } catch (IOException e) {
+            return null;
+        } finally {
+            if (in != null) {
+                try { in.close(); } catch (IOException ignored) { }
+            }
+        }
+    }
+
+    private void serveCliIndex(OutputStream out, boolean isHead) throws IOException {
+        boolean embedded = readCliAsset("SHA256SUMS.txt") != null;
+        StringBuilder body = new StringBuilder();
+        body.append("<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\">")
+                .append("<title>camera-agent CLI</title></head>\n<body>\n")
+                .append("<h1>camera-agent CLI</h1>\n")
+                .append("<p>Download the command-line client for your computer, then control ")
+                .append("this camera from a terminal or script. Start with ")
+                .append("<code>camera-agent guide</code>.</p>\n");
+        if (embedded) {
+            body.append("<ul>\n");
+            for (String name : CLI_ASSETS) {
+                body.append("<li><a href=\"cli/").append(name).append("\">")
+                        .append(name).append("</a></li>\n");
+            }
+            body.append("</ul>\n");
+        } else {
+            body.append("<p>CLI binaries are not embedded in this build.</p>\n");
+        }
+        body.append("<p>Install from this device (Linux/macOS):</p>\n")
+                .append("<pre>curl -fsSL <span class=\"base\"></span>/install-cli.sh | ")
+                .append("CAMERA_AGENT_CLI_BASE=<span class=\"base\"></span> sh</pre>\n")
+                .append("<script>document.querySelectorAll('.base').forEach(function(el){")
+                .append("el.textContent = location.origin + location.pathname.replace(/\/$/,'');});")
+                .append("</script>\n</body></html>\n");
+        byte[] bytes = body.toString().getBytes("UTF-8");
+        StringBuilder h = new StringBuilder();
+        h.append("HTTP/1.1 200 OK\r\n");
+        h.append("Content-Type: text/html; charset=utf-8\r\n");
+        h.append("Content-Length: ").append(bytes.length).append("\r\n");
+        h.append("Cache-Control: no-store\r\nConnection: close\r\n\r\n");
+        out.write(h.toString().getBytes("US-ASCII"));
+        if (!isHead) {
+            out.write(bytes);
+        }
+        out.flush();
+    }
+
+    private void serveCliAsset(OutputStream out, String name, boolean isHead) throws IOException {
+        boolean known = false;
+        for (String asset : CLI_ASSETS) {
+            if (asset.equals(name)) {
+                known = true;
+                break;
+            }
+        }
+        if (!known) {
+            sendError(out, 404, "Not Found");
+            return;
+        }
+        byte[] bytes = readCliAsset(name);
+        if (bytes == null) {
+            sendError(out, 404, "CLI assets are not embedded in this build");
+            return;
+        }
+        String contentType = name.endsWith(".tar.gz") ? "application/gzip"
+                : name.endsWith(".zip") ? "application/zip"
+                : name.endsWith(".sh") ? "text/x-shellscript; charset=utf-8"
+                : "text/plain; charset=utf-8";
+        StringBuilder h = new StringBuilder();
+        h.append("HTTP/1.1 200 OK\r\n");
+        h.append("Content-Type: ").append(contentType).append("\r\n");
+        h.append("Content-Disposition: attachment; filename=\"").append(name).append("\"\r\n");
+        h.append("Content-Length: ").append(bytes.length).append("\r\n");
+        h.append("Cache-Control: no-store\r\nConnection: close\r\n\r\n");
+        out.write(h.toString().getBytes("US-ASCII"));
+        if (!isHead) {
+            out.write(bytes);
+        }
+        out.flush();
+    }
+
+    private void serveSnapshot(OutputStream out, TempParams tp) throws IOException {
+        int quality = tp.quality != null ? tp.quality.intValue() : settings.jpegQuality();
+        byte[] jpeg = cameraManager.snapshotJpeg(8000, quality, tp.override);
         if (jpeg == null) {
             sendError(out, 503, "Camera Unavailable");
             return;
@@ -314,7 +518,7 @@ public class HttpServer implements Runnable {
         out.flush();
     }
 
-    private void serveMjpeg(Socket client, final OutputStream out) throws IOException {
+    private void serveMjpeg(Socket client, final OutputStream out, TempParams tp) throws IOException {
         // RFC 2046: the header declares the boundary token, and each part is
         // delimited by "--" + that token. Declaring a token that already starts
         // with "--" and then emitting it verbatim is a common MJPEG bug that
@@ -342,7 +546,9 @@ public class HttpServer implements Runnable {
             return;
         }
 
+        cameraManager.beginTempOverride(tp.override);
         if (!cameraManager.acquire(8000)) {
+            cameraManager.endTempOverride();
             sendError(out, 503, "Camera Unavailable");
             return;
         }
@@ -365,8 +571,8 @@ public class HttpServer implements Runnable {
         // which stalls delivery for every other listener -- a concurrent
         // snapshot would then time out waiting for a frame that never arrives.
         final ArrayBlockingQueue<byte[]> slot = new ArrayBlockingQueue<byte[]>(1);
-        final int quality = settings.jpegQuality();
-        final long minIntervalMs = 1000 / settings.mjpegFps();
+        final int quality = tp.quality != null ? tp.quality.intValue() : settings.jpegQuality();
+        final long minIntervalMs = 1000 / (tp.fps != null ? tp.fps.intValue() : settings.mjpegFps());
         final long[] lastFrameAt = new long[1];
         final int[] frameDims = new int[2];
 
@@ -434,6 +640,7 @@ public class HttpServer implements Runnable {
         } finally {
             cameraManager.removeFrameListener(listener);
             cameraManager.release();
+            cameraManager.endTempOverride();
         }
     }
 

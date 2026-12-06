@@ -41,3 +41,7 @@ captures/
 *.pem
 *.log
 *.prompt.txt
+# CLI binaries embedded into the APKs at release-build time (CI copies
+# them in; they are never committed)
+android-8.0-camera-agent/app/src/main/assets/cli/
+android-4.0-camera-agent/android/app/src/main/assets/cli/

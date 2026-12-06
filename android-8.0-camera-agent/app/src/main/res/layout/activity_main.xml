@@ -669,6 +669,13 @@
                         android:layout_height="wrap_content"
                         android:text="/health"
                         style="@style/Widget.CameraAgent.PathChip" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chipCli"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="/cli"
+                        style="@style/Widget.CameraAgent.PathChip" />
                 </com.google.android.material.chip.ChipGroup>
 
                 <TextView

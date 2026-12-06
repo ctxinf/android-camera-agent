@@ -139,4 +139,6 @@
     <string name="cat_appearance">المظهر</string>
     <string name="pref_language">اللغة / Language</string>
     <string name="language_follow_system">اتباع النظام</string>
+    <string name="ui_cli_download">تنزيل CLI</string>
+    <string name="ui_cli_download_description">نزّل عميل سطر الأوامر camera-agent (Linux/macOS/Windows) مباشرة من هذا الجهاز وتحكم في الكاميرا من الطرفية أو عبر نص برمجي.</string>
 </resources>

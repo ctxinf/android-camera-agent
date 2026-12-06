@@ -1,0 +1,3 @@
+- Snapshot and video requests accept temporary camera settings (facing, size, fps, quality, rotation) that apply to that request only and never change the saved configuration
+- New CLI `video` command records MJPEG clips; snapshot/video camera options are now temporary
+- The CLI is embedded in the app: open /cli on the device to download it directly from the phone

@@ -200,4 +200,5 @@
     <string name="cat_appearance">外観</string>
     <string name="pref_language">言語</string>
     <string name="language_follow_system">システム設定に従う</string>
+    <string name="ui_download_the_camera_agent_command_line_client_from_this_device">このデバイスから camera-agent コマンドラインクライアント（Linux/macOS/Windows）を直接ダウンロードし、ターミナルやスクリプトからカメラを操作できます。</string>
 </resources>

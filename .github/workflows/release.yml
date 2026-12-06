@@ -13,6 +13,7 @@ concurrency:
 
 jobs:
   build:
+    needs: [cli]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -54,6 +55,21 @@ jobs:
           echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
           echo "ANDROID_KEY_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
           echo "ANDROID_KEY_ALIAS=camera-agent" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-cli
+          path: cli-dist
+      - name: Embed CLI downloads into both apps
+        shell: bash
+        run: |
+          set -euo pipefail
+          for assets in android-8.0-camera-agent/app/src/main/assets/cli android-4.0-camera-agent/android/app/src/main/assets/cli; do
+            mkdir -p "$assets"
+            cp cli-dist/camera-agent-cli-* "$assets/"
+            cp cli-dist/SHA256SUMS.txt "$assets/"
+            cp cli-dist/install-cli.sh "$assets/"
+          done
+          ls -l android-8.0-camera-agent/app/src/main/assets/cli
       - name: Install Android SDK packages
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0" > /dev/null'
       - name: Test and build both variants
@@ -109,7 +125,7 @@ jobs:
           mkdir -p dist
           build_one() {
             target="$1"; asset="$2"; bin="$3"
-            (cd cli && zig build -Dtarget="$target" -Doptimize=ReleaseSafe --prefix "zig-out-$target")
+            (cd cli && zig build -Dtarget="$target" -Doptimize=ReleaseSafe -Dstrip=true --prefix "zig-out-$target")
             stage="dist/stage-$asset"
             mkdir -p "$stage"
             cp "cli/zig-out-$target/bin/$bin" "$stage/"
@@ -125,6 +141,8 @@ jobs:
           build_one x86_64-macos      camera-agent-cli-macos-x86_64.tar.gz   camera-agent
           build_one aarch64-macos     camera-agent-cli-macos-aarch64.tar.gz  camera-agent
           build_one x86_64-windows-gnu camera-agent-cli-windows-x86_64.zip   camera-agent.exe
+          (cd dist && sha256sum camera-agent-cli-* > SHA256SUMS.txt)
+          cp install-cli.sh dist/
           ls -l dist
       - uses: actions/upload-artifact@v4
         with:
@@ -184,6 +202,8 @@ jobs:
 
           Or download the CLI asset for your platform below, verify it against \`SHA256SUMS.txt\`, extract, and put \`camera-agent\` on your PATH. Start with \`camera-agent guide\`.
 
+          The CLI is also embedded in the app: open \`http://<device>:8080/cli\` in a browser (add your path prefix if you set one) to download it straight from the phone, or install from the device with \`CAMERA_AGENT_CLI_BASE=http://<device>:8080/cli\`.
+
           ### Assets
 
           | Asset | What |
@@ -195,6 +215,7 @@ jobs:
           | \`camera-agent-cli-macos-x86_64.tar.gz\` | CLI, macOS x86_64 (Intel) |
           | \`camera-agent-cli-macos-aarch64.tar.gz\` | CLI, macOS aarch64 (Apple silicon) |
           | \`camera-agent-cli-windows-x86_64.zip\` | CLI, Windows x86_64 |
+          | \`install-cli.sh\` | CLI installer script (also served by the app at \`/cli\`) |
           | \`SHA256SUMS.txt\` | SHA-256 checksums for all assets |
 
           $CHANGELOG_LINE

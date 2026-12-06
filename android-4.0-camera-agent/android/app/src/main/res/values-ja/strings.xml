@@ -139,4 +139,6 @@
     <string name="cat_appearance">外観</string>
     <string name="pref_language">言語 / Language</string>
     <string name="language_follow_system">システム設定に従う</string>
+    <string name="ui_cli_download">CLI ダウンロード</string>
+    <string name="ui_cli_download_description">このデバイスから camera-agent コマンドラインクライアント（Linux/macOS/Windows）を直接ダウンロードし、ターミナルやスクリプトからカメラを操作できます。</string>
 </resources>

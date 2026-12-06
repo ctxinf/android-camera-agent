@@ -139,4 +139,6 @@
     <string name="cat_appearance">รูปลักษณ์</string>
     <string name="pref_language">ภาษา / Language</string>
     <string name="language_follow_system">ตามระบบ</string>
+    <string name="ui_cli_download">ดาวน์โหลด CLI</string>
+    <string name="ui_cli_download_description">ดาวน์โหลดไคลเอนต์บรรทัดคำสั่ง camera-agent (Linux/macOS/Windows) จากอุปกรณ์นี้โดยตรง และควบคุมกล้องจากเทอร์มินัลหรือสคริปต์</string>
 </resources>
