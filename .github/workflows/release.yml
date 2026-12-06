@@ -156,6 +156,15 @@ jobs:
         run: |
           set -euo pipefail
           (cd dist && sha256sum camera-agent-* > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          # Derive the changelog compare base from the latest existing release
+          # (this release is not created yet), so no manual template edit is
+          # needed per version. Falls back to the commits page for a first release.
+          PREV_TAG=$(gh api "repos/$GH_REPO/releases?per_page=1" --jq '.[0].tag_name // empty' || true)
+          if [[ -n "$PREV_TAG" && "$PREV_TAG" != "$TAG" ]]; then
+            CHANGELOG_LINE="**Full Changelog**: https://github.com/$GH_REPO/compare/$PREV_TAG...$TAG"
+          else
+            CHANGELOG_LINE="**Full Changelog**: https://github.com/$GH_REPO/commits/$TAG"
+          fi
           cat > release-notes.md <<EOF
           ## ⚠️ Package name changed in v1.1.0 — uninstall the old app first
 
@@ -165,7 +174,7 @@ jobs:
 
           ## One release for app and CLI
 
-          Starting with this release the Android app and the \`camera-agent\` CLI share one version and one release: the CLI below is version $TAG, matching the APKs.
+          The Android app and the \`camera-agent\` CLI share one version and one release: the CLI below is version $TAG, matching the APKs.
 
           ### Install the CLI
 
@@ -188,7 +197,7 @@ jobs:
           | \`camera-agent-windows-x86_64.zip\` | CLI, Windows x86_64 |
           | \`SHA256SUMS.txt\` | SHA-256 checksums for all assets |
 
-          **Full Changelog**: https://github.com/ctxinf/android-camera-agent/compare/v1.1.0...$TAG
+          $CHANGELOG_LINE
           EOF
           options=()
           if [[ "$TAG" == *-* ]]; then options+=(--prerelease); fi

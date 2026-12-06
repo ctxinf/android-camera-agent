@@ -46,8 +46,9 @@ For each release:
    before building and signing both APKs (`camera-agent-android-<tag>.apk`,
    `camera-agent-android-legacy-<tag>.apk`), cross-compiling the CLI for
    Linux/macOS/Windows, and publishing everything in one Release with a
-   unified `SHA256SUMS.txt`. Update the compare base in the release-notes
-   template in `.github/workflows/release.yml` to the previous tag.
+   unified `SHA256SUMS.txt`. The release-notes Full Changelog compare base
+   is derived automatically from the latest existing GitHub Release, so the
+   template needs no per-version edit.
 
 Versions are deliberately not overridden with `-PreleaseVersionName` or
 `-PreleaseVersionCode`: a source checkout must produce the same app version
