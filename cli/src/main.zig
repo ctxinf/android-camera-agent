@@ -501,8 +501,361 @@ fn jsonStringField(alloc: Allocator, body: []const u8, field: []const u8) ?[]u8 
 // Time / file naming
 // ---------------------------------------------------------------------------
 
-fn timestampName(alloc: Allocator, prefix: []const u8, ext: []const u8) ![]u8 {
+const CivilTime = struct { year: u32, month: u32, day: u32, hour: u32, minute: u32, second: u32 };
+
+/// Current local wall-clock time. Saved-file names use local time
+/// (what the user sees on their clock), not UTC.
+fn localCivilTime(alloc: Allocator) CivilTime {
+    if (@import("builtin").os.tag == .windows) {
+        const SystemTime = extern struct {
+            year: u16,
+            month: u16,
+            day_of_week: u16,
+            day: u16,
+            hour: u16,
+            minute: u16,
+            second: u16,
+            milliseconds: u16,
+        };
+        const GetLocalTime = struct {
+            extern "kernel32" fn GetLocalTime(*SystemTime) void;
+        }.GetLocalTime;
+        var st: SystemTime = undefined;
+        GetLocalTime(&st);
+        return .{
+            .year = st.year,
+            .month = st.month,
+            .day = st.day,
+            .hour = st.hour,
+            .minute = st.minute,
+            .second = st.second,
+        };
+    }
     const secs: i64 = std.time.timestamp();
+    return civilFromEpoch(secs + localUtcOffset(alloc, secs));
+}
+
+/// Seconds to add to UTC to get local time at `epoch_secs`.
+/// POSIX: resolves the TZ environment variable (zone name, TZif
+/// file, or POSIX TZ string), falling back to /etc/localtime and
+/// finally to UTC. Implemented in pure Zig so the binary stays
+/// self-contained (no libc timezone dependency).
+fn localUtcOffset(alloc: Allocator, epoch_secs: i64) i64 {
+    if (@import("builtin").os.tag == .windows) return 0; // unused on Windows
+    if (std.posix.getenv("TZ")) |tz| {
+        if (tz.len == 0) return 0; // empty TZ means UTC (glibc behavior)
+        var name = tz;
+        if (name[0] == ':') name = name[1..];
+        if (name.len == 0) return 0;
+        // Absolute path to a TZif file.
+        if (name[0] == '/') {
+            if (tzifOffsetFromFile(alloc, name, epoch_secs)) |off| return off;
+            return 0;
+        }
+        // Zone name under the zoneinfo directory.
+        const tzdir = std.posix.getenv("TZDIR") orelse "/usr/share/zoneinfo";
+        if (std.fs.path.join(alloc, &.{ tzdir, name })) |path| {
+            defer alloc.free(path);
+            if (tzifOffsetFromFile(alloc, path, epoch_secs)) |off| return off;
+        } else |_| {}
+        // POSIX TZ string such as CST-8 or EST5EDT,M3.2.0/2,M11.1.0/2.
+        if (posixTzOffset(name, epoch_secs)) |off| return off;
+        return 0;
+    }
+    if (tzifOffsetFromFile(alloc, "/etc/localtime", epoch_secs)) |off| return off;
+    return 0;
+}
+
+fn tzifOffsetFromFile(alloc: Allocator, path: []const u8, epoch_secs: i64) ?i64 {
+    const data = std.fs.cwd().readFileAlloc(alloc, path, 1024 * 1024) catch return null;
+    defer alloc.free(data);
+    return tzifOffset(data, epoch_secs);
+}
+
+fn readBe32(data: []const u8, off: usize) ?i64 {
+    if (off + 4 > data.len) return null;
+    return std.mem.readInt(i32, data[off..][0..4], .big);
+}
+
+fn readBe64(data: []const u8, off: usize) ?i64 {
+    if (off + 8 > data.len) return null;
+    return std.mem.readInt(i64, data[off..][0..8], .big);
+}
+
+const TzifCounts = struct { isut: usize, isstd: usize, leap: usize, time: usize, type_: usize, char: usize };
+
+fn tzifCounts(data: []const u8, off: usize) ?TzifCounts {
+    if (off + 44 > data.len) return null;
+    if (!std.mem.eql(u8, data[off..][0..4], "TZif")) return null;
+    return .{
+        .isut = @intCast(readBe32(data, off + 20) orelse return null),
+        .isstd = @intCast(readBe32(data, off + 24) orelse return null),
+        .leap = @intCast(readBe32(data, off + 28) orelse return null),
+        .time = @intCast(readBe32(data, off + 32) orelse return null),
+        .type_ = @intCast(readBe32(data, off + 36) orelse return null),
+        .char = @intCast(readBe32(data, off + 40) orelse return null),
+    };
+}
+
+fn tzifBlockSize(c: TzifCounts, wide: bool) usize {
+    const tsz: usize = if (wide) 8 else 4;
+    return c.time * tsz + c.time + c.type_ * 6 + c.char +
+        c.leap * (tsz + 4) + c.isstd + c.isut;
+}
+
+/// UTC offset from TZif data (RFC 8536) at `epoch_secs`.
+fn tzifOffset(data: []const u8, epoch_secs: i64) ?i64 {
+    const c1 = tzifCounts(data, 0) orelse return null;
+    const version = data[4];
+    var counts = c1;
+    var block: usize = 44;
+    var wide = false;
+    if (version >= '2') {
+        block += tzifBlockSize(c1, false);
+        counts = tzifCounts(data, block) orelse return null;
+        block += 44;
+        wide = true;
+    }
+    if (counts.type_ == 0) return null;
+    const tsz: usize = if (wide) 8 else 4;
+    const times_off = block;
+    const idx_off = times_off + counts.time * tsz;
+    const types_off = idx_off + counts.time;
+    if (types_off + counts.type_ * 6 > data.len) return null;
+    const typeOffset = struct {
+        fn get(d: []const u8, off: usize, idx: usize) ?i64 {
+            return readBe32(d, off + idx * 6);
+        }
+        fn isDst(d: []const u8, off: usize, idx: usize) bool {
+            return d[off + idx * 6 + 4] != 0;
+        }
+    };
+    const readTime = struct {
+        fn get(d: []const u8, off: usize, i: usize, w: bool) ?i64 {
+            return if (w) readBe64(d, off + i * 8) else readBe32(d, off + i * 4);
+        }
+    };
+    // Before the first transition: first standard-time type, else type 0.
+    if (counts.time == 0 or epoch_secs < (readTime.get(data, times_off, 0, wide) orelse return null)) {
+        var i: usize = 0;
+        while (i < counts.type_) : (i += 1) {
+            if (!typeOffset.isDst(data, types_off, i)) return typeOffset.get(data, types_off, i);
+        }
+        return typeOffset.get(data, types_off, 0);
+    }
+    // Binary search: last transition at or before epoch_secs.
+    var lo: usize = 0;
+    var hi: usize = counts.time;
+    while (lo + 1 < hi) {
+        const mid = lo + (hi - lo) / 2;
+        const t = readTime.get(data, times_off, mid, wide) orelse return null;
+        if (t <= epoch_secs) lo = mid else hi = mid;
+    }
+    const last_t = readTime.get(data, times_off, counts.time - 1, wide) orelse return null;
+    if (epoch_secs > last_t and wide) {
+        // Beyond the transition table: use the POSIX footer if present.
+        const footer_off = block + tzifBlockSize(counts, true);
+        if (footer_off < data.len) {
+            const footer = std.mem.trim(u8, data[footer_off..], "\n");
+            if (footer.len > 0) {
+                if (posixTzOffset(footer, epoch_secs)) |off| return off;
+            }
+        }
+    }
+    const type_idx: usize = data[idx_off + lo];
+    if (type_idx >= counts.type_) return null;
+    return typeOffset.get(data, types_off, type_idx);
+}
+
+/// Parse a POSIX TZ string; returns the UTC offset in effect.
+/// Format: std offset [dst [offset][,start[/time],end[/time]]]
+/// where offsets are what you add to local time to get UTC.
+fn posixTzOffset(tz: []const u8, epoch_secs: i64) ?i64 {
+    var pos: usize = 0;
+    const std_name = parseTzName(tz, &pos) orelse return null;
+    _ = std_name;
+    const std_off = parseTzOffset(tz, &pos) orelse return null; // local->UTC
+    const std_utc = -std_off;
+    if (pos >= tz.len) return std_utc;
+    const dst_name = parseTzName(tz, &pos) orelse return std_utc;
+    _ = dst_name;
+    var dst_off = std_off - 3600;
+    if (pos < tz.len and tz[pos] != ',') {
+        dst_off = parseTzOffset(tz, &pos) orelse return std_utc;
+    }
+    const dst_utc = -dst_off;
+    if (pos >= tz.len) {
+        // DST named but no rules: POSIX default (US rules) — use
+        // the common M3.2.0/2:00,M11.1.0/2:00.
+        return dstInEffect(epoch_secs, std_utc, dst_utc, .{ .month = 3, .week = 2, .weekday = 0, .time = 7200 }, .{ .month = 11, .week = 1, .weekday = 0, .time = 7200 });
+    }
+    if (tz[pos] != ',') return std_utc;
+    pos += 1;
+    const start = parseTzRule(tz, &pos) orelse return std_utc;
+    if (pos >= tz.len or tz[pos] != ',') return std_utc;
+    pos += 1;
+    const end = parseTzRule(tz, &pos) orelse return std_utc;
+    return dstInEffect(epoch_secs, std_utc, dst_utc, start, end);
+}
+
+const TzRule = struct {
+    kind: enum { month_week, julian_no_leap, day_of_year } = .month_week,
+    month: u32 = 1,
+    week: u32 = 1,
+    weekday: u32 = 0, // 0 = Sunday
+    day: u32 = 0,
+    time: i64 = 7200, // seconds into the day, may be negative or > 86400
+};
+
+fn parseTzName(tz: []const u8, pos: *usize) ?[]const u8 {
+    if (pos.* >= tz.len) return null;
+    if (tz[pos.*] == '<') {
+        const end = std.mem.indexOfScalarPos(u8, tz, pos.* + 1, '>') orelse return null;
+        if (end == pos.* + 1) return null;
+        const name = tz[pos.* + 1 .. end];
+        pos.* = end + 1;
+        return name;
+    }
+    const start = pos.*;
+    while (pos.* < tz.len and std.ascii.isAlphabetic(tz[pos.*])) pos.* += 1;
+    if (pos.* - start < 3) return null;
+    return tz[start..pos.*];
+}
+
+/// [+-]hh[:mm[:ss]] — returns signed seconds as written.
+fn parseTzOffset(tz: []const u8, pos: *usize) ?i64 {
+    var sign: i64 = 1;
+    if (pos.* < tz.len and (tz[pos.*] == '-' or tz[pos.*] == '+')) {
+        if (tz[pos.*] == '-') sign = -1;
+        pos.* += 1;
+    }
+    const hh = parseTzNum(tz, pos) orelse return null;
+    if (hh > 24) return null;
+    var total: i64 = @as(i64, @intCast(hh)) * 3600;
+    if (pos.* < tz.len and tz[pos.*] == ':') {
+        pos.* += 1;
+        const mm = parseTzNum(tz, pos) orelse return null;
+        if (mm > 59) return null;
+        total += @as(i64, @intCast(mm)) * 60;
+        if (pos.* < tz.len and tz[pos.*] == ':') {
+            pos.* += 1;
+            const ss = parseTzNum(tz, pos) orelse return null;
+            if (ss > 59) return null;
+            total += @as(i64, @intCast(ss));
+        }
+    }
+    return sign * total;
+}
+
+fn parseTzNum(tz: []const u8, pos: *usize) ?u32 {
+    const start = pos.*;
+    var v: u32 = 0;
+    while (pos.* < tz.len and std.ascii.isDigit(tz[pos.*])) {
+        v = v * 10 + (tz[pos.*] - '0');
+        if (v > 100000) return null;
+        pos.* += 1;
+    }
+    if (pos.* == start) return null;
+    return v;
+}
+
+fn parseTzRule(tz: []const u8, pos: *usize) ?TzRule {
+    if (pos.* >= tz.len) return null;
+    var rule = TzRule{};
+    if (tz[pos.*] == 'M') {
+        pos.* += 1;
+        rule.kind = .month_week;
+        rule.month = parseTzNum(tz, pos) orelse return null;
+        if (rule.month < 1 or rule.month > 12) return null;
+        if (pos.* >= tz.len or tz[pos.*] != '.') return null;
+        pos.* += 1;
+        rule.week = parseTzNum(tz, pos) orelse return null;
+        if (rule.week < 1 or rule.week > 5) return null;
+        if (pos.* >= tz.len or tz[pos.*] != '.') return null;
+        pos.* += 1;
+        rule.weekday = parseTzNum(tz, pos) orelse return null;
+        if (rule.weekday > 6) return null;
+    } else if (tz[pos.*] == 'J') {
+        pos.* += 1;
+        rule.kind = .julian_no_leap;
+        rule.day = parseTzNum(tz, pos) orelse return null;
+        if (rule.day < 1 or rule.day > 365) return null;
+    } else {
+        rule.kind = .day_of_year;
+        rule.day = parseTzNum(tz, pos) orelse return null;
+        if (rule.day > 365) return null;
+    }
+    if (pos.* < tz.len and tz[pos.*] == '/') {
+        pos.* += 1;
+        rule.time = parseTzOffset(tz, pos) orelse return null;
+    }
+    return rule;
+}
+
+fn isLeapYear(y: i64) bool {
+    return (@mod(y, 4) == 0 and @mod(y, 100) != 0) or @mod(y, 400) == 0;
+}
+
+fn daysBeforeMonth(y: i64, m: u32) i64 {
+    const table = [_]i64{ 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334 };
+    var d = table[m - 1];
+    if (m > 2 and isLeapYear(y)) d += 1;
+    return d;
+}
+
+/// Epoch day number (days since 1970-01-01) of the rule date in year y.
+fn ruleDay(y: i64, rule: TzRule) i64 {
+    const jan1 = daysFromCivil(y, 1, 1);
+    switch (rule.kind) {
+        .julian_no_leap => {
+            var d: i64 = @as(i64, @intCast(rule.day)) - 1;
+            if (isLeapYear(y) and rule.day >= 60) d += 1;
+            return jan1 + d;
+        },
+        .day_of_year => return jan1 + @as(i64, @intCast(rule.day)),
+        .month_week => {
+            const first = jan1 + daysBeforeMonth(y, rule.month);
+            // Weekday of epoch day: 1970-01-01 was Thursday (4).
+            const wd_first: i64 = @mod(first + 4, 7);
+            var delta: i64 = @as(i64, @intCast(rule.weekday)) - wd_first;
+            if (delta < 0) delta += 7;
+            var day = first + delta + @as(i64, @intCast(rule.week - 1)) * 7;
+            // Week 5 means the last such weekday of the month.
+            const month_len: i64 = blk: {
+                const next = if (rule.month == 12) daysFromCivil(y + 1, 1, 1) else jan1 + daysBeforeMonth(y, rule.month + 1);
+                break :blk next - first;
+            };
+            if (day - first >= month_len) day -= 7;
+            return day;
+        },
+    }
+}
+
+fn daysFromCivil(y_in: i64, m: u32, d: u32) i64 {
+    var y = y_in;
+    if (m <= 2) y -= 1;
+    const era = @divFloor(y, 400);
+    const yoe: i64 = y - era * 400;
+    const mp: i64 = if (m > 2) @as(i64, @intCast(m)) - 3 else @as(i64, @intCast(m)) + 9;
+    const doy = @divFloor(153 * mp + 2, 5) + @as(i64, @intCast(d)) - 1;
+    const doe = yoe * 365 + @divFloor(yoe, 4) - @divFloor(yoe, 100) + doy;
+    return era * 146097 + doe - 719468;
+}
+
+fn dstInEffect(epoch_secs: i64, std_utc: i64, dst_utc: i64, start: TzRule, end: TzRule) i64 {
+    const year = civilFromEpoch(epoch_secs + std_utc).year;
+    // Transition instants: rule wall time is read in the offset in
+    // effect before the transition (std for start, dst for end).
+    const start_epoch = ruleDay(year, start) * 86400 + start.time - std_utc;
+    const end_epoch = ruleDay(year, end) * 86400 + end.time - dst_utc;
+    const in_dst = if (start_epoch < end_epoch)
+        epoch_secs >= start_epoch and epoch_secs < end_epoch
+    else
+        epoch_secs >= start_epoch or epoch_secs < end_epoch;
+    return if (in_dst) dst_utc else std_utc;
+}
+
+fn civilFromEpoch(secs: i64) CivilTime {
     const days = @divFloor(secs, 86400);
     const tod = secs - days * 86400;
     const hh: u32 = @intCast(@divFloor(tod, 3600));
@@ -519,7 +872,12 @@ fn timestampName(alloc: Allocator, prefix: []const u8, ext: []const u8) ![]u8 {
     const d = doy - (153 * mp + 2) / 5 + 1;
     const m = if (mp < 10) mp + 3 else mp - 9;
     const year: u32 = @intCast(if (m <= 2) y + 1 else y);
-    return std.fmt.allocPrint(alloc, "{s}-{d:0>4}{d:0>2}{d:0>2}-{d:0>2}{d:0>2}{d:0>2}.{s}", .{ prefix, year, m, d, hh, mm, ss, ext });
+    return .{ .year = year, .month = @intCast(m), .day = @intCast(d), .hour = hh, .minute = mm, .second = ss };
+}
+
+fn timestampName(alloc: Allocator, prefix: []const u8, ext: []const u8) ![]u8 {
+    const t = localCivilTime(alloc);
+    return std.fmt.allocPrint(alloc, "{s}-{d:0>4}{d:0>2}{d:0>2}-{d:0>2}{d:0>2}{d:0>2}.{s}", .{ prefix, t.year, t.month, t.day, t.hour, t.minute, t.second, ext });
 }
 
 fn saveBytesReport(alloc: Allocator, path: []const u8, data: []const u8, what: []const u8) u8 {
@@ -726,8 +1084,10 @@ fn printCommandHelp(alloc: Allocator, cmd: []const u8) void {
         \\                         [--quality <n>] [--rotation <deg>]
         \\
 
-        \\Record the MJPEG stream (GET /video.mjpeg) to a file.
-        \\Default: 10 seconds to video-<timestamp>.mjpeg. Recording
+        \\Record the MJPEG stream (GET /video.mjpeg) to a file as
+        \\raw MJPEG (JPEG frames back-to-back), playable by common
+        \\players. Default: 10 seconds to video-<timestamp>.mjpeg
+        \\in local time. Recording
         \\stops at whichever of --duration / --frames comes first.
         \\The file is a standard MJPEG stream (playable in VLC etc.).
         \\Camera options are temporary, as with snapshot.
@@ -931,9 +1291,78 @@ fn cmdSnapshot(alloc: Allocator, cfg: *const Config, args: []const []const u8) u
     return saveBytesReport(alloc, out_path, res.body, "Snapshot");
 }
 
+/// Scan one JPEG frame starting at buf[0..2] == SOI. Returns the
+/// frame length in bytes (through EOI), .incomplete when more
+/// bytes are needed, or .invalid when the bytes cannot be a JPEG
+/// frame. Marker-aware: segment payloads (including EXIF
+/// thumbnails inside APP1) are skipped by length, and entropy
+/// data is scanned honoring 0xFF00 stuffing and restart markers,
+/// so an EOI inside a thumbnail never cuts a frame short.
+const FrameScan = union(enum) { complete: usize, incomplete, invalid };
+
+fn scanJpegFrame(buf: []const u8) FrameScan {
+    if (buf.len < 2) return .incomplete;
+    if (buf[0] != 0xFF or buf[1] != 0xD8) return .invalid;
+    var pos: usize = 2;
+    while (true) {
+        // Marker: 0xFF, optional 0xFF fill bytes, marker byte.
+        if (pos >= buf.len) return .incomplete;
+        if (buf[pos] != 0xFF) return .invalid;
+        var mpos = pos + 1;
+        while (mpos < buf.len and buf[mpos] == 0xFF) mpos += 1;
+        if (mpos >= buf.len) return .incomplete;
+        const marker = buf[mpos];
+        if (marker == 0x00) return .invalid; // stuffed byte outside entropy data
+        if (marker == 0xD9) return .{ .complete = mpos + 1 }; // EOI
+        if (marker == 0x01 or (marker >= 0xD0 and marker <= 0xD8)) {
+            pos = mpos + 1; // standalone marker, no payload
+            continue;
+        }
+        // Segment with a 2-byte length that includes itself.
+        if (mpos + 3 > buf.len) return .incomplete;
+        const seg_len = std.mem.readInt(u16, buf[mpos + 1 ..][0..2], .big);
+        if (seg_len < 2) return .invalid;
+        const seg_end = mpos + 1 + seg_len;
+        if (seg_end > buf.len) return .incomplete;
+        if (marker != 0xDA) { // not SOS: skip segment
+            pos = seg_end;
+            continue;
+        }
+        // SOS: entropy-coded data until EOI or the next marker.
+        var i = seg_end;
+        while (true) {
+            const ff = std.mem.indexOfScalarPos(u8, buf, i, 0xFF) orelse return .incomplete;
+            if (ff + 1 >= buf.len) return .incomplete;
+            const next = buf[ff + 1];
+            if (next == 0x00 or (next >= 0xD0 and next <= 0xD7)) {
+                i = ff + 2; // stuffed byte or restart marker
+                continue;
+            }
+            if (next == 0xFF) {
+                i = ff + 1; // fill byte
+                continue;
+            }
+            if (next == 0xD9) return .{ .complete = ff + 2 }; // EOI
+            pos = ff; // another marker (e.g. next scan): parse it
+            break;
+        }
+    }
+}
+
+
+fn dropFront(list: *std.ArrayList(u8), count: usize) void {
+    if (count == 0) return;
+    const rest = list.items.len - count;
+    std.mem.copyForwards(u8, list.items[0..rest], list.items[count..]);
+    list.shrinkRetainingCapacity(rest);
+}
+
 /// Record the MJPEG stream to a file for a bounded time/frame
-/// count. The raw multipart stream is stored as-is (standard
-/// MJPEG), counting frames by their boundary delimiters.
+/// count. Complete JPEG frames are extracted from the multipart
+/// stream and written back-to-back (raw MJPEG), which every
+/// player handles; storing the multipart framing instead makes
+/// some players (GStreamer jpegparse chains) reject the file.
+/// A trailing partial frame is dropped, never written.
 fn cmdVideo(alloc: Allocator, cfg: *const Config, args: []const []const u8) u8 {
     if (!requireEndpoint(alloc, cfg)) return fail_exit;
     if (!validateCaptureArgs(alloc, args, true)) return usage_exit;
@@ -994,19 +1423,6 @@ fn cmdVideo(alloc: Allocator, cfg: *const Config, args: []const []const u8) u8 {
         return fail_exit;
     }
 
-    // Frame delimiter: "--" + boundary from the Content-Type.
-    var boundary: []const u8 = "frameboundary";
-    var header_it = response.head.iterateHeaders();
-    while (header_it.next()) |h| {
-        if (std.ascii.eqlIgnoreCase(h.name, "content-type")) {
-            if (std.mem.indexOf(u8, h.value, "boundary=")) |idx| {
-                boundary = std.mem.trim(u8, h.value[idx + "boundary=".len..], " \"");
-            }
-        }
-    }
-    const delimiter = std.fmt.allocPrint(alloc, "--{s}", .{boundary}) catch return fail_exit;
-    defer alloc.free(delimiter);
-
     const file = std.fs.cwd().createFile(out_path, .{ .truncate = true }) catch |e| {
         errOut(alloc, "camera-agent: cannot create {s}: {s}\n", .{ out_path, @errorName(e) });
         return fail_exit;
@@ -1021,8 +1437,8 @@ fn cmdVideo(alloc: Allocator, cfg: *const Config, args: []const []const u8) u8 {
     // chunk would overshoot the duration/frame limits on slow
     // streams. 1 KiB keeps the overshoot to about one frame.
     var chunk: [1024]u8 = undefined;
-    var tail: std.ArrayList(u8) = .empty;
-    defer tail.deinit(alloc);
+    var pending: std.ArrayList(u8) = .empty;
+    defer pending.deinit(alloc);
     var frames: u64 = 0;
     var bytes_written: u64 = 0;
     const start_ms = std.time.milliTimestamp();
@@ -1035,39 +1451,38 @@ fn cmdVideo(alloc: Allocator, cfg: *const Config, args: []const []const u8) u8 {
         }
         const n = reader.readSliceShort(&chunk) catch break;
         if (n == 0) break;
-        const data = chunk[0..n];
-        file.writeAll(data) catch |e| {
-            errOut(alloc, "camera-agent: write to {s} failed: {s}\n", .{ out_path, @errorName(e) });
-            return fail_exit;
-        };
-        bytes_written += n;
+        pending.appendSlice(alloc, chunk[0..n]) catch return fail_exit;
 
-        // Count delimiters across chunk boundaries: keep a tail of
-        // the previous chunk so a split delimiter still counts, but
-        // only count delimiters that complete in the new data.
-        const prev_tail_len = tail.items.len;
-        const combined_len = prev_tail_len + data.len;
-        var combined = alloc.alloc(u8, combined_len) catch return fail_exit;
-        defer alloc.free(combined);
-        @memcpy(combined[0..prev_tail_len], tail.items);
-        @memcpy(combined[prev_tail_len..], data);
-        var pos: usize = 0;
-        while (std.mem.indexOfPos(u8, combined, pos, delimiter)) |idx| {
-            const completes_in_new_data = idx + delimiter.len > prev_tail_len;
-            if (completes_in_new_data) {
-                // A delimiter at the very start of the stream opens
-                // the first frame; later ones follow a CRLF.
-                if (idx == 0 and prev_tail_len == 0) {
-                    frames += 1;
-                } else if (idx >= 2 and combined[idx - 2] == '\r' and combined[idx - 1] == '\n') {
-                    frames += 1;
-                }
+        // Extract every complete frame now buffered. Bytes before
+        // an SOI are multipart framing and are skipped.
+        while (true) {
+            if (frames_cap) |cap| {
+                if (frames >= @as(u64, @intCast(cap))) break;
             }
-            pos = idx + delimiter.len;
+            const soi = std.mem.indexOf(u8, pending.items, "\xff\xd8") orelse {
+                // Keep a trailing 0xFF: it may be half of a split SOI.
+                const keep: usize = if (pending.items.len > 0 and pending.items[pending.items.len - 1] == 0xFF) 1 else 0;
+                dropFront(&pending, pending.items.len - keep);
+                break;
+            };
+            if (soi > 0) dropFront(&pending, soi);
+            switch (scanJpegFrame(pending.items)) {
+                .complete => |frame_len| {
+                    file.writeAll(pending.items[0..frame_len]) catch |e| {
+                        errOut(alloc, "camera-agent: write to {s} failed: {s}\n", .{ out_path, @errorName(e) });
+                        return fail_exit;
+                    };
+                    frames += 1;
+                    bytes_written += frame_len;
+                    dropFront(&pending, frame_len);
+                },
+                .incomplete => break,
+                .invalid => dropFront(&pending, 1), // resync past this 0xFF
+            }
         }
-        const keep = @min(delimiter.len + 2, combined.len);
-        tail.clearRetainingCapacity();
-        tail.appendSlice(alloc, combined[combined.len - keep ..]) catch return fail_exit;
+        // A stream that never completes a frame must not grow the
+        // buffer without bound.
+        if (pending.items.len > 64 * 1024 * 1024) break;
     }
 
     const elapsed_s = @as(f64, @floatFromInt(std.time.milliTimestamp() - start_ms)) / 1000.0;

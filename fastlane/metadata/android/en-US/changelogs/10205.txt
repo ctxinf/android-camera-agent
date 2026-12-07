@@ -1,0 +1,3 @@
+CLI fixes:
+- Saved snapshot/video file names now use local time instead of UTC.
+- `camera-agent video` now writes raw MJPEG (complete JPEG frames back-to-back) instead of the raw multipart stream, so recordings play in common players (GStreamer-based players rejected the multipart framing with a JPEG parse error). A trailing partial frame is dropped.
