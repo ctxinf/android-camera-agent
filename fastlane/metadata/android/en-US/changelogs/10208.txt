@@ -1,0 +1,1 @@
+CLI: video recordings that fail no longer leave a broken file behind; the AVI frame rate is now measured from frame arrival times for steadier playback speed; very long recordings stop cleanly at the AVI 4 GiB limit instead of overflowing.

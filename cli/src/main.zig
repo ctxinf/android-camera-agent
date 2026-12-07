@@ -1482,6 +1482,8 @@ fn cmdSnapshot(alloc: Allocator, cfg: *const Config, args: []const []const u8) u
         return fail_exit;
     }
     std.fs.cwd().writeFile(.{ .sub_path = out_path, .data = res.body }) catch |e| {
+        // Do not leave a partial image behind on write failure.
+        std.fs.cwd().deleteFile(out_path) catch {};
         errOut(alloc, "camera-agent: cannot write {s}: {s}\n", .{ out_path, @errorName(e) });
         return fail_exit;
     };
@@ -1595,7 +1597,11 @@ fn jpegDimensions(buf: []const u8) ?struct { width: u32, height: u32 } {
 /// showed a 3-second clip as 23 hours). AVI stores an explicit
 /// frame rate measured from the stream, which every player
 /// honors. Frames are appended as they arrive; header sizes and
-/// the idx1 index are patched in at the end.
+/// the idx1 index are patched in at the end. The frame rate is
+/// measured between frame-start (SOI) arrival times, so frame
+/// size and scan delay do not skew it. AVI 1.0 stores sizes and
+/// index offsets in u32, so recording stops before the finished
+/// file would pass 4 GiB (error.AviTooLarge).
 const AviWriter = struct {
     file: std.fs.File,
     pos: u64 = 0,
@@ -1612,6 +1618,17 @@ const AviWriter = struct {
 
     const IndexEntry = struct { offset: u32, size: u32 };
     const header_len: u64 = 232;
+    /// Ceiling for the finished file (frame chunks + idx1):
+    /// RIFF size, movi size, and idx1 offsets are all u32.
+    const max_file_bytes: u64 = 0xFFFF_FF00;
+
+    /// Would appending a frame of this size (plus its idx1
+    /// entry at finalize time) pass the 4 GiB ceiling?
+    fn wouldExceed(self: *const AviWriter, jpeg_len: usize) bool {
+        const chunk = 8 + jpeg_len + (jpeg_len % 2);
+        const index_bytes = 8 + (self.frames + 1) * 16;
+        return self.pos + chunk + index_bytes > max_file_bytes;
+    }
 
     fn writeAll(self: *AviWriter, bytes: []const u8) !void {
         try self.file.writeAll(bytes);
@@ -1671,15 +1688,18 @@ const AviWriter = struct {
         return w;
     }
 
-    fn writeFrame(self: *AviWriter, alloc: Allocator, jpeg: []const u8, now_ms: i64) !void {
+    /// frame_start_ms is when this frame's SOI bytes arrived,
+    /// not when the scan completed.
+    fn writeFrame(self: *AviWriter, alloc: Allocator, jpeg: []const u8, frame_start_ms: i64) !void {
+        if (self.wouldExceed(jpeg.len)) return error.AviTooLarge;
         if (self.frames == 0) {
-            self.first_frame_ms = now_ms;
+            self.first_frame_ms = frame_start_ms;
             if (jpegDimensions(jpeg)) |d| {
                 self.width = d.width;
                 self.height = d.height;
             }
         }
-        self.last_frame_ms = now_ms;
+        self.last_frame_ms = frame_start_ms;
         const offset: u32 = @intCast(self.pos - self.movi_data_start);
         try self.writeAll("00dc");
         try self.writeU32(@intCast(jpeg.len));
@@ -1768,6 +1788,26 @@ const AviWriter = struct {
         return @as(f64, @floatFromInt(fps.num)) / @as(f64, @floatFromInt(fps.den));
     }
 };
+
+test "avi writer refuses frames that would pass the 4 GiB cap" {
+    var w = AviWriter{ .file = undefined, .pos = AviWriter.max_file_bytes - 100, .frames = 3 };
+    // 200-byte frame: chunk 208 + idx1 share 72 = 280 > 100 left.
+    try std.testing.expect(w.wouldExceed(200));
+    // 10-byte frame: chunk 18 + idx1 share 72 = 90 <= 100 left.
+    try std.testing.expect(!w.wouldExceed(10));
+    // A fresh writer accepts ordinary frames.
+    var fresh = AviWriter{ .file = undefined, .pos = AviWriter.header_len };
+    try std.testing.expect(!fresh.wouldExceed(1_000_000));
+}
+
+test "avi fps is measured between frame-start arrivals" {
+    // 3 frames whose SOIs arrived 500ms apart: 2 intervals over
+    // 1000ms = 2 fps, regardless of total elapsed time.
+    var w = AviWriter{ .file = undefined, .frames = 3, .first_frame_ms = 1000, .last_frame_ms = 2000 };
+    const fps = w.fpsRational(5000);
+    try std.testing.expectEqual(@as(u32, 2), fps.num);
+    try std.testing.expectEqual(@as(u32, 1), fps.den);
+}
 
 /// Record the MJPEG stream to a file for a bounded time/frame
 /// count. Complete JPEG frames are extracted from the multipart
@@ -1858,7 +1898,14 @@ fn cmdVideo(alloc: Allocator, cfg: *const Config, args: []const []const u8) u8 {
         errOut(alloc, "camera-agent: cannot create {s}: {s}\n", .{ out_path, @errorName(e) });
         return fail_exit;
     };
-    defer file.close();
+    // A failed recording must not leave a header-only or partial
+    // file behind that looks like a damaged video: every failure
+    // path below deletes the output, success keeps it.
+    var succeeded = false;
+    defer {
+        file.close();
+        if (!succeeded) std.fs.cwd().deleteFile(out_path) catch {};
+    }
 
     var avi: ?AviWriter = null;
     defer if (avi) |*a| a.index.deinit(alloc);
@@ -1881,16 +1928,24 @@ fn cmdVideo(alloc: Allocator, cfg: *const Config, args: []const []const u8) u8 {
     defer pending.deinit(alloc);
     var frames: u64 = 0;
     var bytes_written: u64 = 0;
+    var hit_size_cap = false;
     const start_ms = std.time.milliTimestamp();
     const deadline_ms = start_ms + @as(i64, @intCast(duration_s)) * 1000;
+    // Frame timestamps use SOI arrival, not scan completion:
+    // chunk_ms is when the chunk being scanned arrived, and
+    // frame_soi_ms remembers the chunk in which the current
+    // frame's SOI first appeared (a frame can span many chunks).
+    var chunk_ms: i64 = start_ms;
+    var frame_soi_ms: ?i64 = null;
 
-    while (true) {
+    recording: while (true) {
         if (std.time.milliTimestamp() >= deadline_ms) break;
         if (frames_cap) |cap| {
             if (frames >= @as(u64, @intCast(cap))) break;
         }
         const n = reader.readSliceShort(&chunk) catch break;
         if (n == 0) break;
+        chunk_ms = std.time.milliTimestamp();
         pending.appendSlice(alloc, chunk[0..n]) catch return fail_exit;
 
         // Extract every complete frame now buffered. Bytes before
@@ -1906,11 +1961,18 @@ fn cmdVideo(alloc: Allocator, cfg: *const Config, args: []const []const u8) u8 {
                 break;
             };
             if (soi > 0) dropFront(&pending, soi);
+            if (frame_soi_ms == null) frame_soi_ms = chunk_ms;
             switch (scanJpegFrame(pending.items)) {
                 .complete => |frame_len| {
                     const frame_bytes = pending.items[0..frame_len];
                     if (avi) |*a| {
-                        a.writeFrame(alloc, frame_bytes, std.time.milliTimestamp()) catch |e| {
+                        a.writeFrame(alloc, frame_bytes, frame_soi_ms orelse chunk_ms) catch |e| {
+                            if (e == error.AviTooLarge) {
+                                // Finalize what we have instead of
+                                // overflowing the u32 sizes/offsets.
+                                hit_size_cap = true;
+                                break :recording;
+                            }
                             errOut(alloc, "camera-agent: write to {s} failed: {s}\n", .{ out_path, @errorName(e) });
                             return fail_exit;
                         };
@@ -1923,9 +1985,13 @@ fn cmdVideo(alloc: Allocator, cfg: *const Config, args: []const []const u8) u8 {
                     }
                     frames += 1;
                     dropFront(&pending, frame_len);
+                    frame_soi_ms = null;
                 },
                 .incomplete => break,
-                .invalid => dropFront(&pending, 1), // resync past this 0xFF
+                .invalid => {
+                    dropFront(&pending, 1); // resync past this 0xFF
+                    frame_soi_ms = null;
+                },
             }
         }
         // A stream that never completes a frame must not grow the
@@ -1945,9 +2011,14 @@ fn cmdVideo(alloc: Allocator, cfg: *const Config, args: []const []const u8) u8 {
             return fail_exit;
         };
         bytes_written = a.pos;
-        if (!quiet) out(alloc, "Video saved: {s} ({d} frames, {d} bytes, {d:.1}s, {d:.1} fps)\n", .{ out_path, frames, bytes_written, elapsed_s, a.fpsFloat(elapsed_ms) });
+        succeeded = true;
+        if (!quiet) {
+            if (hit_size_cap) out(alloc, "camera-agent: stopped at the AVI 4 GiB size limit; the recording was finalized early. Use --format mjpeg for longer recordings.\n", .{});
+            out(alloc, "Video saved: {s} ({d} frames, {d} bytes, {d:.1}s, {d:.1} fps)\n", .{ out_path, frames, bytes_written, elapsed_s, a.fpsFloat(elapsed_ms) });
+        }
         return 0;
     }
+    succeeded = true;
     if (!quiet) out(alloc, "Video saved: {s} ({d} frames, {d} bytes, {d:.1}s)\n", .{ out_path, frames, bytes_written, elapsed_s });
     return 0;
 }
