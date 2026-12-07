@@ -880,15 +880,6 @@ fn timestampName(alloc: Allocator, prefix: []const u8, ext: []const u8) ![]u8 {
     return std.fmt.allocPrint(alloc, "{s}-{d:0>4}{d:0>2}{d:0>2}-{d:0>2}{d:0>2}{d:0>2}.{s}", .{ prefix, t.year, t.month, t.day, t.hour, t.minute, t.second, ext });
 }
 
-fn saveBytesReport(alloc: Allocator, path: []const u8, data: []const u8, what: []const u8) u8 {
-    std.fs.cwd().writeFile(.{ .sub_path = path, .data = data }) catch |e| {
-        errOut(alloc, "camera-agent: cannot write {s}: {s}\n", .{ path, @errorName(e) });
-        return fail_exit;
-    };
-    out(alloc, "{s} saved to {s} ({d} bytes)\n", .{ what, path, data.len });
-    return 0;
-}
-
 // ---------------------------------------------------------------------------
 // Terminal prompts
 // ---------------------------------------------------------------------------
@@ -1055,7 +1046,7 @@ fn printCommandHelp(alloc: Allocator, cmd: []const u8) void {
     else if (std.mem.eql(u8, cmd, "status"))
         "Usage: camera-agent status\n\nShow device status from GET /api/status.\n"
     else if (std.mem.eql(u8, cmd, "snapshot"))
-        \\Usage: camera-agent snapshot [-o <file>] [--facing front|back]
+        \\Usage: camera-agent snapshot [-o <file>] [-q] [--facing front|back]
         \\                         [--width <n>] [--height <n>] [--fps <n>]
         \\                         [--quality <n>] [--rotation <deg>]
         \\
@@ -1067,6 +1058,13 @@ fn printCommandHelp(alloc: Allocator, cmd: []const u8) void {
         \\Camera options are temporary: they apply to this capture
         \\only and do not change the device configuration (use
         \\`config set` for lasting changes).
+        \\
+        \\Before capturing, the effective parameters are printed
+        \\step by step: endpoint, output file, and the camera
+        \\settings (the device configuration merged with the
+        \\temporary options, marked "(temporary)"), followed by
+        \\the result and the time taken. -q / --quiet silences
+        \\all of it (errors still go to stderr).
         \\Example: camera-agent snapshot -o door.jpg --facing back --width 1920 --height 1080 --quality 90
         \\
 
@@ -1078,7 +1076,7 @@ fn printCommandHelp(alloc: Allocator, cmd: []const u8) void {
         \\`set` sends only the fields you give (POST /api/camera).
         \\
     else if (std.mem.eql(u8, cmd, "video"))
-        \\Usage: camera-agent video [-o <file>] [--duration <seconds>]
+        \\Usage: camera-agent video [-o <file>] [-q] [--duration <seconds>]
         \\                         [--frames <n>] [--format avi|mjpeg]
         \\                         [--facing front|back] [--width <n>]
         \\                         [--height <n>] [--fps <n>]
@@ -1091,6 +1089,11 @@ fn printCommandHelp(alloc: Allocator, cmd: []const u8) void {
         \\bare back-to-back JPEG frames instead. Recording stops
         \\at whichever of --duration / --frames comes first.
         \\Camera options are temporary, as with snapshot.
+        \\Before recording, the effective parameters are printed
+        \\step by step (endpoint, output, merged camera settings),
+        \\and the result line reports frames, size, time and fps.
+        \\-q / --quiet silences all of it (errors still go to
+        \\stderr).
         \\Example: camera-agent video --duration 30 --facing back --quality 70
         \\
 
@@ -1151,38 +1154,217 @@ fn cmdStatus(alloc: Allocator, cfg: *const Config) u8 {
 /// (facing=front&targetWidth=1920&...) from the shared camera
 /// flags, or null when none were given. Same validation as
 /// buildCameraBody; the device applies these to one request only.
-fn buildCameraQuery(alloc: Allocator, args: []const []const u8) !?[]u8 {
-    var list: std.ArrayList(u8) = .empty;
-    errdefer list.deinit(alloc);
-    var first = true;
+/// Temporary camera options from capture flags (snapshot/video).
+/// Null fields keep the device's stored value for this capture.
+const CaptureOptions = struct {
+    facing: ?[]const u8 = null,
+    width: ?i64 = null,
+    height: ?i64 = null,
+    fps: ?i64 = null,
+    quality: ?i64 = null,
+    rotation: ?i64 = null,
 
+    fn isEmpty(self: CaptureOptions) bool {
+        return self.facing == null and self.width == null and self.height == null and
+            self.fps == null and self.quality == null and self.rotation == null;
+    }
+};
+
+fn parseCaptureOptions(alloc: Allocator, args: []const []const u8) !CaptureOptions {
+    var opts = CaptureOptions{};
     if (flagValue(args, "--facing")) |facing| {
         if (!std.mem.eql(u8, facing, "front") and !std.mem.eql(u8, facing, "back")) {
             errOut(alloc, "camera-agent: --facing must be 'front' or 'back'.\n", .{});
             return error.Usage;
         }
+        opts.facing = facing;
+    }
+    opts.width = try parseIntFlag(alloc, args, "--width", 16, 16384);
+    opts.height = try parseIntFlag(alloc, args, "--height", 16, 16384);
+    opts.fps = try parseIntFlag(alloc, args, "--fps", 1, 240);
+    opts.quality = try parseIntFlag(alloc, args, "--quality", 10, 100);
+    opts.rotation = try parseIntFlag(alloc, args, "--rotation", -360, 360);
+    return opts;
+}
+
+fn buildCameraQuery(alloc: Allocator, opts: CaptureOptions) !?[]u8 {
+    if (opts.isEmpty()) return null;
+    var list: std.ArrayList(u8) = .empty;
+    errdefer list.deinit(alloc);
+    var first = true;
+    if (opts.facing) |facing| {
         try list.print(alloc, "facing={s}", .{facing});
         first = false;
     }
     const fields = .{
-        .{ "--width", "targetWidth", 16, 16384 },
-        .{ "--height", "targetHeight", 16, 16384 },
-        .{ "--fps", "targetFps", 1, 240 },
-        .{ "--quality", "jpegQuality", 10, 100 },
-        .{ "--rotation", "rotationOffset", -360, 360 },
+        .{ "targetWidth", opts.width },
+        .{ "targetHeight", opts.height },
+        .{ "targetFps", opts.fps },
+        .{ "jpegQuality", opts.quality },
+        .{ "rotationOffset", opts.rotation },
     };
     inline for (fields) |f| {
-        if (try parseIntFlag(alloc, args, f[0], f[2], f[3])) |v| {
+        if (f[1]) |v| {
             if (!first) try list.append(alloc, '&');
             first = false;
-            try list.print(alloc, "{s}={d}", .{ f[1], v });
+            try list.print(alloc, "{s}={d}", .{ f[0], v });
         }
     }
-    if (first) {
-        list.deinit(alloc);
-        return null;
-    }
     return try list.toOwnedSlice(alloc);
+}
+
+/// The device's stored camera configuration, as far as
+/// GET /api/camera exposes it (Legacy exposes facing only).
+const DeviceCamera = struct {
+    facing: ?[]u8 = null, // lowercase, owned
+    width: ?i64 = null,
+    height: ?i64 = null,
+    fps: ?i64 = null,
+    quality: ?i64 = null,
+    rotation: ?i64 = null,
+    enabled: ?bool = null,
+
+    fn deinit(self: *DeviceCamera, alloc: Allocator) void {
+        if (self.facing) |f| alloc.free(f);
+    }
+};
+
+fn jsonIntField(obj: std.json.ObjectMap, key: []const u8) ?i64 {
+    const v = obj.get(key) orelse return null;
+    return switch (v) {
+        .integer => |n| n,
+        .float => |f| @intFromFloat(f),
+        else => null,
+    };
+}
+
+/// Best-effort device config fetch for display; null on any
+/// failure (the capture itself will surface real errors).
+fn fetchDeviceCamera(alloc: Allocator, cfg: *const Config) ?DeviceCamera {
+    const res = httpRequest(alloc, cfg, .GET, "/api/camera", null) catch return null;
+    defer alloc.free(res.body);
+    if (res.status != 200) return null;
+    const parsed = std.json.parseFromSlice(std.json.Value, alloc, res.body, .{}) catch return null;
+    defer parsed.deinit();
+    if (parsed.value != .object) return null;
+    const obj = parsed.value.object;
+    var dev = DeviceCamera{};
+    if (obj.get("facing")) |v| {
+        if (v == .string) {
+            dev.facing = std.ascii.allocLowerString(alloc, v.string) catch null;
+        }
+    }
+    dev.width = jsonIntField(obj, "targetWidth");
+    dev.height = jsonIntField(obj, "targetHeight");
+    dev.fps = jsonIntField(obj, "targetFps");
+    dev.quality = jsonIntField(obj, "jpegQuality");
+    dev.rotation = jsonIntField(obj, "rotationOffset");
+    if (obj.get("enabled")) |v| {
+        if (v == .bool) dev.enabled = v.bool;
+    }
+    return dev;
+}
+
+fn hasFlag(args: []const []const u8, name: []const u8) bool {
+    for (args) |a| {
+        if (std.mem.eql(u8, a, name)) return true;
+    }
+    return false;
+}
+
+fn isQuiet(args: []const []const u8) bool {
+    return hasFlag(args, "-q") or hasFlag(args, "--quiet");
+}
+
+/// Print the parameters a capture will run with: the device's
+/// stored configuration merged with this command's temporary
+/// options (marked "(temporary)"). Unknown device values (the
+/// Legacy app exposes facing only) show as "?".
+fn printCaptureParams(
+    alloc: Allocator,
+    cfg: *const Config,
+    out_path: []const u8,
+    out_note: ?[]const u8,
+    opts: CaptureOptions,
+    device: ?*const DeviceCamera,
+) void {
+    out(alloc, "Endpoint: {s}\n", .{cfg.endpoint.?});
+    if (out_note) |note| {
+        out(alloc, "Output: {s} ({s})\n", .{ out_path, note });
+    } else {
+        out(alloc, "Output: {s}\n", .{out_path});
+    }
+    if (device) |dev| {
+        var line: std.ArrayList(u8) = .empty;
+        defer line.deinit(alloc);
+        line.appendSlice(alloc, "Camera: ") catch return;
+        // facing
+        const facing = opts.facing orelse dev.facing;
+        line.print(alloc, "facing={s}{s}", .{ facing orelse "?", if (opts.facing != null) " (temporary)" else "" }) catch return;
+        // size
+        const w = opts.width orelse dev.width;
+        const h = opts.height orelse dev.height;
+        line.appendSlice(alloc, ", size=") catch return;
+        if (w != null and h != null) {
+            line.print(alloc, "{d}x{d}", .{ w.?, h.? }) catch return;
+        } else if (w != null) {
+            line.print(alloc, "{d}x?", .{w.?}) catch return;
+        } else if (h != null) {
+            line.print(alloc, "?x{d}", .{h.?}) catch return;
+        } else {
+            line.appendSlice(alloc, "?") catch return;
+        }
+        if (opts.width != null or opts.height != null) line.appendSlice(alloc, " (temporary)") catch return;
+        // fps / quality / rotation
+        const fields = .{
+            .{ "fps", opts.fps, dev.fps },
+            .{ "quality", opts.quality, dev.quality },
+            .{ "rotation", opts.rotation, dev.rotation },
+        };
+        inline for (fields) |f| {
+            const v = f[1] orelse f[2];
+            if (v) |n| {
+                line.print(alloc, ", {s}={d}{s}", .{ f[0], n, if (f[1] != null) " (temporary)" else "" }) catch return;
+            } else {
+                line.print(alloc, ", {s}=?", .{f[0]}) catch return;
+            }
+        }
+        out(alloc, "{s}\n", .{line.items});
+        if (dev.enabled) |enabled| {
+            if (!enabled) out(alloc, "Note: camera is disabled on the device.\n", .{});
+        }
+    } else {
+        if (opts.isEmpty()) {
+            out(alloc, "Camera: device defaults (config unavailable)\n", .{});
+        } else {
+            var line: std.ArrayList(u8) = .empty;
+            defer line.deinit(alloc);
+            line.appendSlice(alloc, "Camera: device config unavailable; temporary:") catch return;
+            var first = true;
+            const parts = .{
+                .{ "facing", opts.facing },
+            };
+            _ = parts;
+            if (opts.facing) |f| {
+                line.print(alloc, "{s} facing={s}", .{ if (first) "" else ",", f }) catch return;
+                first = false;
+            }
+            const num_fields = .{
+                .{ "width", opts.width },
+                .{ "height", opts.height },
+                .{ "fps", opts.fps },
+                .{ "quality", opts.quality },
+                .{ "rotation", opts.rotation },
+            };
+            inline for (num_fields) |f| {
+                if (f[1]) |n| {
+                    line.print(alloc, "{s} {s}={d}", .{ if (first) "" else ",", f[0], n }) catch return;
+                    first = false;
+                }
+            }
+            out(alloc, "{s}\n", .{line.items});
+        }
+    }
 }
 
 fn buildCameraBody(alloc: Allocator, args: []const []const u8) !?[]u8 {
@@ -1234,9 +1416,9 @@ fn buildCameraBody(alloc: Allocator, args: []const []const u8) !?[]u8 {
 /// instead of silently taking a photo with the old settings.
 fn validateCaptureArgs(alloc: Allocator, args: []const []const u8, comptime allow_video_flags: bool) bool {
     const known = if (allow_video_flags)
-        [_][]const u8{ "-o", "--output", "--duration", "--frames", "--format", "--facing", "--width", "--height", "--fps", "--quality", "--rotation" }
+        [_][]const u8{ "-o", "--output", "--duration", "--frames", "--format", "--facing", "--width", "--height", "--fps", "--quality", "--rotation", "-q", "--quiet" }
     else
-        [_][]const u8{ "-o", "--output", "--facing", "--width", "--height", "--fps", "--quality", "--rotation" };
+        [_][]const u8{ "-o", "--output", "--facing", "--width", "--height", "--fps", "--quality", "--rotation", "-q", "--quiet" };
     var i: usize = 0;
     while (i < args.len) : (i += 1) {
         const a = args[i];
@@ -1251,6 +1433,7 @@ fn validateCaptureArgs(alloc: Allocator, args: []const []const u8, comptime allo
             errOut(alloc, "camera-agent: unknown option '{s}'. Run `camera-agent {s} --help`.\n", .{ a, if (allow_video_flags) "video" else "snapshot" });
             return false;
         }
+        if (std.mem.eql(u8, a, "-q") or std.mem.eql(u8, a, "--quiet")) continue; // valueless
         if (i + 1 >= args.len) {
             errOut(alloc, "camera-agent: {s} needs a value.\n", .{a});
             return false;
@@ -1263,6 +1446,8 @@ fn validateCaptureArgs(alloc: Allocator, args: []const []const u8, comptime allo
 fn cmdSnapshot(alloc: Allocator, cfg: *const Config, args: []const []const u8) u8 {
     if (!requireEndpoint(alloc, cfg)) return fail_exit;
     if (!validateCaptureArgs(alloc, args, false)) return usage_exit;
+    const quiet = isQuiet(args);
+    const opts = parseCaptureOptions(alloc, args) catch return usage_exit;
     const out_path_owned: ?[]u8 = if (flagValue(args, "-o") == null and flagValue(args, "--output") == null)
         timestampName(alloc, "snapshot", "jpg") catch null
     else
@@ -1270,10 +1455,18 @@ fn cmdSnapshot(alloc: Allocator, cfg: *const Config, args: []const []const u8) u
     defer if (out_path_owned) |p| alloc.free(p);
     const out_path = flagValue(args, "-o") orelse flagValue(args, "--output") orelse out_path_owned orelse "snapshot.jpg";
 
+    const start_ms = std.time.milliTimestamp();
+    if (!quiet) {
+        var device = fetchDeviceCamera(alloc, cfg);
+        defer if (device) |*d| d.deinit(alloc);
+        printCaptureParams(alloc, cfg, out_path, null, opts, if (device) |*d| d else null);
+        out(alloc, "Capturing snapshot...\n", .{});
+    }
+
     // Optional camera options ride along as query parameters: the
     // device applies them to this capture only and keeps its stored
     // configuration untouched.
-    const query = buildCameraQuery(alloc, args) catch return usage_exit;
+    const query = buildCameraQuery(alloc, opts) catch return usage_exit;
     defer if (query) |q| alloc.free(q);
     const path = if (query) |q|
         std.fmt.allocPrint(alloc, "/snapshot.jpg?{s}", .{q}) catch return fail_exit
@@ -1288,7 +1481,15 @@ fn cmdSnapshot(alloc: Allocator, cfg: *const Config, args: []const []const u8) u
         errOut(alloc, "camera-agent: device did not return a JPEG image.\n", .{});
         return fail_exit;
     }
-    return saveBytesReport(alloc, out_path, res.body, "Snapshot");
+    std.fs.cwd().writeFile(.{ .sub_path = out_path, .data = res.body }) catch |e| {
+        errOut(alloc, "camera-agent: cannot write {s}: {s}\n", .{ out_path, @errorName(e) });
+        return fail_exit;
+    };
+    if (!quiet) {
+        const elapsed_s = @as(f64, @floatFromInt(std.time.milliTimestamp() - start_ms)) / 1000.0;
+        out(alloc, "Snapshot saved to {s} ({d} bytes, {d:.2}s)\n", .{ out_path, res.body.len, elapsed_s });
+    }
+    return 0;
 }
 
 /// Scan one JPEG frame starting at buf[0..2] == SOI. Returns the
@@ -1596,7 +1797,17 @@ fn cmdVideo(alloc: Allocator, cfg: *const Config, args: []const []const u8) u8 {
     defer if (out_path_owned) |p| alloc.free(p);
     const out_path = flagValue(args, "-o") orelse flagValue(args, "--output") orelse out_path_owned orelse (if (format == .avi) "video.avi" else "video.mjpeg");
 
-    const query = buildCameraQuery(alloc, args) catch return usage_exit;
+    const quiet = isQuiet(args);
+    const opts = parseCaptureOptions(alloc, args) catch return usage_exit;
+    if (!quiet) {
+        var device = fetchDeviceCamera(alloc, cfg);
+        defer if (device) |*d| d.deinit(alloc);
+        const note = std.fmt.allocPrint(alloc, "{s}, up to {d}s", .{ format_name, duration_s }) catch null;
+        defer if (note) |n| alloc.free(n);
+        printCaptureParams(alloc, cfg, out_path, note, opts, if (device) |*d| d else null);
+    }
+
+    const query = buildCameraQuery(alloc, opts) catch return usage_exit;
     defer if (query) |q| alloc.free(q);
     const path = if (query) |q|
         std.fmt.allocPrint(alloc, "/video.mjpeg?{s}", .{q}) catch return fail_exit
@@ -1658,7 +1869,7 @@ fn cmdVideo(alloc: Allocator, cfg: *const Config, args: []const []const u8) u8 {
         };
     }
 
-    out(alloc, "Recording video to {s} (up to {d}s)...\n", .{ out_path, duration_s });
+    if (!quiet) out(alloc, "Recording video to {s} (up to {d}s)...\n", .{ out_path, duration_s });
 
     var reader_buf: [4096]u8 = undefined;
     const reader = response.reader(&reader_buf);
@@ -1734,10 +1945,10 @@ fn cmdVideo(alloc: Allocator, cfg: *const Config, args: []const []const u8) u8 {
             return fail_exit;
         };
         bytes_written = a.pos;
-        out(alloc, "Video saved: {s} ({d} frames, {d} bytes, {d:.1}s, {d:.1} fps)\n", .{ out_path, frames, bytes_written, elapsed_s, a.fpsFloat(elapsed_ms) });
+        if (!quiet) out(alloc, "Video saved: {s} ({d} frames, {d} bytes, {d:.1}s, {d:.1} fps)\n", .{ out_path, frames, bytes_written, elapsed_s, a.fpsFloat(elapsed_ms) });
         return 0;
     }
-    out(alloc, "Video saved: {s} ({d} frames, {d} bytes, {d:.1}s)\n", .{ out_path, frames, bytes_written, elapsed_s });
+    if (!quiet) out(alloc, "Video saved: {s} ({d} frames, {d} bytes, {d:.1}s)\n", .{ out_path, frames, bytes_written, elapsed_s });
     return 0;
 }
 

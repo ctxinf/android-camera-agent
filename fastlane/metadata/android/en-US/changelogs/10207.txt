@@ -1,0 +1,1 @@
+CLI: snapshot and video now print the effective parameters before capturing (device configuration merged with the temporary options), report the time taken, and accept -q/--quiet to print nothing.

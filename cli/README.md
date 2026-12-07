@@ -83,8 +83,17 @@ camera-agent config set --facing front
 | `camera-agent auth status` | Show saved config and test the connection |
 | `camera-agent auth logout` | Delete the saved config |
 | `camera-agent status` | Device status (`GET /api/status`) |
-| `camera-agent snapshot [-o <file>] [--facing front\|back] [--width <n>] [--height <n>] [--fps <n>] [--quality <n>] [--rotation <deg>]` | Save a JPEG (`GET /snapshot.jpg`); default `snapshot-<timestamp>.jpg`. Camera options are temporary: they apply to this capture only and do not change the device configuration |
-| `camera-agent video [-o <file>] [--duration <s>] [--frames <n>] [camera options]` | Record the MJPEG stream (`GET /video.mjpeg`) to a file as AVI (MJPG) with the measured frame rate, so players pace and seek correctly; default 10s to `video-<timestamp>.avi` (local time), stops at whichever of `--duration`/`--frames` comes first. `--format mjpeg` writes bare back-to-back JPEG frames instead. Camera options are temporary, as with snapshot |
+| `camera-agent snapshot [-o <file>] [-q] [--facing front\|back] [--width <n>] [--height <n>] [--fps <n>] [--quality <n>] [--rotation <deg>]` | Save a JPEG (`GET /snapshot.jpg`); default `snapshot-<timestamp>.jpg`. Camera options are temporary: they apply to this capture only and do not change the device configuration. Prints the effective parameters first (device configuration merged with the temporary options), then the result with the time taken; `-q`/`--quiet` silences all output |
+| `camera-agent video [-o <file>] [-q] [--duration <s>] [--frames <n>] [camera options]` | Record the MJPEG stream (`GET /video.mjpeg`) to a file as AVI (MJPG) with the measured frame rate, so players pace and seek correctly; default 10s to `video-<timestamp>.avi` (local time), stops at whichever of `--duration`/`--frames` comes first. `--format mjpeg` writes bare back-to-back JPEG frames instead. Camera options are temporary, as with snapshot. Prints the effective parameters before recording and the result (frames, size, time, fps) after; `-q`/`--quiet` silences all output |
+
+Before a snapshot or recording, the CLI fetches the device
+configuration (`GET /api/camera`) and prints the effective parameters
+step by step — endpoint, output file, and the merged camera settings,
+with temporary options marked `(temporary)` — then reports the result
+and the time taken. If the device configuration cannot be fetched, the
+requested temporary options are printed instead and the capture still
+proceeds. Add `-q` (or `--quiet`) to print nothing at all; errors
+still go to stderr.
 | `camera-agent config get` | Current camera configuration (`GET /api/camera`) |
 | `camera-agent config set [--facing front\|back] [--width <n>] [--height <n>] [--fps <n>] [--quality <n>] [--rotation <deg>]` | Update configuration (`POST /api/camera`); only given fields are sent |
 | `camera-agent warmup [--duration <s>]` | Wake the camera (`POST /api/v1/warmup`, default 5s) |
