@@ -1,0 +1,2 @@
+CLI 修复：
+- `camera-agent video` 默认改为录 AVI（MJPG），把实测帧率写进容器。裸 MJPEG 不带帧率，播放器只能猜节奏和时长（3 秒的片段显示成 23 小时且播不了）。需要裸 JPEG 帧文件时用 `--format mjpeg`。

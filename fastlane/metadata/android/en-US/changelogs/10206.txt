@@ -1,0 +1,2 @@
+CLI fix:
+- `camera-agent video` now records AVI (MJPG) by default, with the measured frame rate stored in the container. Raw MJPEG carries no frame rate, so players guessed the pacing and duration (a 3-second clip showed as 23 hours and would not play). Use `--format mjpeg` for bare back-to-back JPEG frames.

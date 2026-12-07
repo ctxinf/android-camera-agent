@@ -1079,17 +1079,17 @@ fn printCommandHelp(alloc: Allocator, cmd: []const u8) void {
         \\
     else if (std.mem.eql(u8, cmd, "video"))
         \\Usage: camera-agent video [-o <file>] [--duration <seconds>]
-        \\                         [--frames <n>] [--facing front|back]
-        \\                         [--width <n>] [--height <n>] [--fps <n>]
+        \\                         [--frames <n>] [--format avi|mjpeg]
+        \\                         [--facing front|back] [--width <n>]
+        \\                         [--height <n>] [--fps <n>]
         \\                         [--quality <n>] [--rotation <deg>]
         \\
-
-        \\Record the MJPEG stream (GET /video.mjpeg) to a file as
-        \\raw MJPEG (JPEG frames back-to-back), playable by common
-        \\players. Default: 10 seconds to video-<timestamp>.mjpeg
-        \\in local time. Recording
-        \\stops at whichever of --duration / --frames comes first.
-        \\The file is a standard MJPEG stream (playable in VLC etc.).
+        \\Record the MJPEG stream (GET /video.mjpeg) to a file.
+        \\Default: 10 seconds to video-<timestamp>.avi in local
+        \\time, as AVI (MJPG) with the measured frame rate, which
+        \\players pace and seek correctly. --format mjpeg writes
+        \\bare back-to-back JPEG frames instead. Recording stops
+        \\at whichever of --duration / --frames comes first.
         \\Camera options are temporary, as with snapshot.
         \\Example: camera-agent video --duration 30 --facing back --quality 70
         \\
@@ -1234,7 +1234,7 @@ fn buildCameraBody(alloc: Allocator, args: []const []const u8) !?[]u8 {
 /// instead of silently taking a photo with the old settings.
 fn validateCaptureArgs(alloc: Allocator, args: []const []const u8, comptime allow_video_flags: bool) bool {
     const known = if (allow_video_flags)
-        [_][]const u8{ "-o", "--output", "--duration", "--frames", "--facing", "--width", "--height", "--fps", "--quality", "--rotation" }
+        [_][]const u8{ "-o", "--output", "--duration", "--frames", "--format", "--facing", "--width", "--height", "--fps", "--quality", "--rotation" }
     else
         [_][]const u8{ "-o", "--output", "--facing", "--width", "--height", "--fps", "--quality", "--rotation" };
     var i: usize = 0;
@@ -1357,24 +1357,244 @@ fn dropFront(list: *std.ArrayList(u8), count: usize) void {
     list.shrinkRetainingCapacity(rest);
 }
 
+
+/// Width/height from a JPEG frame's SOF segment, if present.
+fn jpegDimensions(buf: []const u8) ?struct { width: u32, height: u32 } {
+    if (buf.len < 2 or buf[0] != 0xFF or buf[1] != 0xD8) return null;
+    var pos: usize = 2;
+    while (pos + 4 <= buf.len) {
+        if (buf[pos] != 0xFF) return null;
+        var mpos = pos + 1;
+        while (mpos < buf.len and buf[mpos] == 0xFF) mpos += 1;
+        if (mpos >= buf.len) return null;
+        const marker = buf[mpos];
+        if (marker == 0xD9 or marker == 0xDA) return null;
+        if (marker == 0x01 or (marker >= 0xD0 and marker <= 0xD8)) {
+            pos = mpos + 1;
+            continue;
+        }
+        if (mpos + 3 > buf.len) return null;
+        const seg_len = std.mem.readInt(u16, buf[mpos + 1 ..][0..2], .big);
+        if (seg_len < 2) return null;
+        const is_sof = (marker >= 0xC0 and marker <= 0xCF and marker != 0xC4 and marker != 0xC8 and marker != 0xCC);
+        if (is_sof) {
+            if (mpos + 8 > buf.len) return null;
+            return .{
+                .height = std.mem.readInt(u16, buf[mpos + 4 ..][0..2], .big),
+                .width = std.mem.readInt(u16, buf[mpos + 6 ..][0..2], .big),
+            };
+        }
+        pos = mpos + 1 + seg_len;
+    }
+    return null;
+}
+
+/// Minimal AVI (MJPG) writer. Raw MJPEG files carry no frame
+/// rate, so players guess the duration and pacing (GStreamer
+/// showed a 3-second clip as 23 hours). AVI stores an explicit
+/// frame rate measured from the stream, which every player
+/// honors. Frames are appended as they arrive; header sizes and
+/// the idx1 index are patched in at the end.
+const AviWriter = struct {
+    file: std.fs.File,
+    pos: u64 = 0,
+    movi_data_start: u64 = 0,
+    movi_bytes: u64 = 0, // chunk bytes after the "movi" fourcc
+    index: std.ArrayList(IndexEntry) = .empty,
+    width: u32 = 0,
+    height: u32 = 0,
+    max_frame: u32 = 0,
+    total_frame_bytes: u64 = 0,
+    frames: u64 = 0,
+    first_frame_ms: i64 = 0,
+    last_frame_ms: i64 = 0,
+
+    const IndexEntry = struct { offset: u32, size: u32 };
+    const header_len: u64 = 232;
+
+    fn writeAll(self: *AviWriter, bytes: []const u8) !void {
+        try self.file.writeAll(bytes);
+        self.pos += bytes.len;
+    }
+
+    fn writeU32(self: *AviWriter, v: u32) !void {
+        var buf: [4]u8 = undefined;
+        std.mem.writeInt(u32, &buf, v, .little);
+        try self.writeAll(&buf);
+    }
+
+    fn patchU32(self: *AviWriter, at: u64, v: u32) !void {
+        try self.file.seekTo(at);
+        var buf: [4]u8 = undefined;
+        std.mem.writeInt(u32, &buf, v, .little);
+        try self.file.writeAll(&buf);
+    }
+
+    fn patchU16(self: *AviWriter, at: u64, v: u16) !void {
+        try self.file.seekTo(at);
+        var buf: [2]u8 = undefined;
+        std.mem.writeInt(u16, &buf, v, .little);
+        try self.file.writeAll(&buf);
+    }
+
+    /// Write the placeholder header; sizes/fps/dimensions are
+    /// patched by finalize().
+    fn init(file: std.fs.File) !AviWriter {
+        var w = AviWriter{ .file = file };
+        try w.writeAll("RIFF");
+        try w.writeU32(0); // RIFF size, patched
+        try w.writeAll("AVI ");
+        try w.writeAll("LIST");
+        try w.writeU32(200); // hdrl size
+        try w.writeAll("hdrl");
+        try w.writeAll("avih");
+        try w.writeU32(56);
+        try w.writeAll(&[_]u8{0} ** 56);
+        try w.writeAll("LIST");
+        try w.writeU32(124); // strl size
+        try w.writeAll("strl");
+        try w.writeAll("strh");
+        try w.writeU32(64);
+        try w.writeAll("vids");
+        try w.writeAll("MJPG");
+        try w.writeAll(&[_]u8{0} ** 56);
+        try w.writeAll("strf");
+        try w.writeU32(40);
+        try w.writeU32(40); // biSize
+        try w.writeAll(&[_]u8{0} ** 36);
+        try w.writeAll("LIST");
+        try w.writeU32(0); // movi size, patched
+        try w.writeAll("movi");
+        std.debug.assert(w.pos == header_len);
+        w.movi_data_start = w.pos;
+        return w;
+    }
+
+    fn writeFrame(self: *AviWriter, alloc: Allocator, jpeg: []const u8, now_ms: i64) !void {
+        if (self.frames == 0) {
+            self.first_frame_ms = now_ms;
+            if (jpegDimensions(jpeg)) |d| {
+                self.width = d.width;
+                self.height = d.height;
+            }
+        }
+        self.last_frame_ms = now_ms;
+        const offset: u32 = @intCast(self.pos - self.movi_data_start);
+        try self.writeAll("00dc");
+        try self.writeU32(@intCast(jpeg.len));
+        try self.writeAll(jpeg);
+        if (jpeg.len % 2 == 1) try self.writeAll(&[_]u8{0});
+        try self.index.append(alloc, .{ .offset = offset, .size = @intCast(jpeg.len) });
+        self.movi_bytes = self.pos - self.movi_data_start;
+        self.frames += 1;
+        self.total_frame_bytes += jpeg.len;
+        if (jpeg.len > self.max_frame) self.max_frame = @intCast(jpeg.len);
+    }
+
+    fn fpsRational(self: *const AviWriter, elapsed_ms: i64) struct { num: u32, den: u32 } {
+        var num: u64 = 10;
+        var den: u64 = 1;
+        if (self.frames >= 2 and self.last_frame_ms > self.first_frame_ms) {
+            num = (self.frames - 1) * 1000;
+            den = @intCast(self.last_frame_ms - self.first_frame_ms);
+        } else if (self.frames >= 1 and elapsed_ms > 0) {
+            num = self.frames * 1000;
+            den = @intCast(elapsed_ms);
+        }
+        const g = std.math.gcd(num, den);
+        num /= g;
+        den /= g;
+        if (num > 240 * den) {
+            num = 240;
+            den = 1;
+        }
+        if (num < den) {
+            num = 1;
+            den = 1;
+        }
+        return .{ .num = @intCast(num), .den = @intCast(den) };
+    }
+
+    fn finalize(self: *AviWriter, elapsed_ms: i64) !void {
+        const fps = self.fpsRational(elapsed_ms);
+        // idx1 index
+        try self.writeAll("idx1");
+        try self.writeU32(@intCast(self.index.items.len * 16));
+        for (self.index.items) |e| {
+            try self.writeAll("00dc");
+            try self.writeU32(0x10); // keyframe
+            try self.writeU32(e.offset);
+            try self.writeU32(e.size);
+        }
+        const file_size = self.pos;
+        const usec_per_frame: u32 = @intCast(1_000_000 * @as(u64, fps.den) / fps.num);
+        const max_bytes_per_sec: u32 = if (self.frames > 0)
+            @intCast(self.total_frame_bytes * fps.num / (self.frames * fps.den))
+        else
+            0;
+        // RIFF size and movi size
+        try self.patchU32(4, @intCast(file_size - 8));
+        try self.patchU32(224, @intCast(4 + self.movi_bytes));
+        // avih fields (data starts at 32)
+        try self.patchU32(32, usec_per_frame);
+        try self.patchU32(36, max_bytes_per_sec);
+        try self.patchU32(44, 0x10); // AVIF_HASINDEX
+        try self.patchU32(48, @intCast(self.frames));
+        try self.patchU32(56, 1); // dwStreams
+        try self.patchU32(60, self.max_frame);
+        try self.patchU32(64, self.width);
+        try self.patchU32(68, self.height);
+        // strh fields (data starts at 108)
+        try self.patchU32(128, fps.den); // dwScale
+        try self.patchU32(132, fps.num); // dwRate
+        try self.patchU32(140, @intCast(self.frames)); // dwLength
+        try self.patchU32(144, self.max_frame);
+        try self.patchU32(148, 0xFFFF_FFFF); // dwQuality
+        try self.patchU16(160, @intCast(@min(self.width, 32767))); // rcFrame.right
+        try self.patchU16(162, @intCast(@min(self.height, 32767))); // rcFrame.bottom
+        // strf fields (data starts at 180)
+        try self.patchU32(184, self.width);
+        try self.patchU32(188, self.height);
+        try self.patchU16(192, 1); // biPlanes
+        try self.patchU16(194, 24); // biBitCount
+        try self.file.seekTo(196);
+        try self.file.writeAll("MJPG"); // biCompression
+        try self.patchU32(200, self.width * self.height * 3); // biSizeImage
+    }
+
+    fn fpsFloat(self: *const AviWriter, elapsed_ms: i64) f64 {
+        const fps = self.fpsRational(elapsed_ms);
+        return @as(f64, @floatFromInt(fps.num)) / @as(f64, @floatFromInt(fps.den));
+    }
+};
+
 /// Record the MJPEG stream to a file for a bounded time/frame
 /// count. Complete JPEG frames are extracted from the multipart
-/// stream and written back-to-back (raw MJPEG), which every
-/// player handles; storing the multipart framing instead makes
-/// some players (GStreamer jpegparse chains) reject the file.
-/// A trailing partial frame is dropped, never written.
+/// stream (a trailing partial frame is dropped, never written)
+/// and stored as AVI (MJPG) by default: raw MJPEG carries no
+/// frame rate, so players guess the pacing and duration badly.
+/// --format mjpeg writes the bare back-to-back JPEG frames.
 fn cmdVideo(alloc: Allocator, cfg: *const Config, args: []const []const u8) u8 {
     if (!requireEndpoint(alloc, cfg)) return fail_exit;
     if (!validateCaptureArgs(alloc, args, true)) return usage_exit;
     const duration = parseIntFlag(alloc, args, "--duration", 1, 3600) catch return usage_exit;
     const duration_s: u64 = @intCast(duration orelse 10);
     const frames_cap = parseIntFlag(alloc, args, "--frames", 1, 100000) catch return usage_exit;
+    const format_name = flagValue(args, "--format") orelse "avi";
+    const format: enum { avi, mjpeg } = if (std.mem.eql(u8, format_name, "avi"))
+        .avi
+    else if (std.mem.eql(u8, format_name, "mjpeg"))
+        .mjpeg
+    else {
+        errOut(alloc, "camera-agent: --format must be avi or mjpeg.\n", .{});
+        return usage_exit;
+    };
     const out_path_owned: ?[]u8 = if (flagValue(args, "-o") == null and flagValue(args, "--output") == null)
-        timestampName(alloc, "video", "mjpeg") catch null
+        timestampName(alloc, "video", if (format == .avi) "avi" else "mjpeg") catch null
     else
         null;
     defer if (out_path_owned) |p| alloc.free(p);
-    const out_path = flagValue(args, "-o") orelse flagValue(args, "--output") orelse out_path_owned orelse "video.mjpeg";
+    const out_path = flagValue(args, "-o") orelse flagValue(args, "--output") orelse out_path_owned orelse (if (format == .avi) "video.avi" else "video.mjpeg");
 
     const query = buildCameraQuery(alloc, args) catch return usage_exit;
     defer if (query) |q| alloc.free(q);
@@ -1429,6 +1649,15 @@ fn cmdVideo(alloc: Allocator, cfg: *const Config, args: []const []const u8) u8 {
     };
     defer file.close();
 
+    var avi: ?AviWriter = null;
+    defer if (avi) |*a| a.index.deinit(alloc);
+    if (format == .avi) {
+        avi = AviWriter.init(file) catch |e| {
+            errOut(alloc, "camera-agent: cannot write {s}: {s}\n", .{ out_path, @errorName(e) });
+            return fail_exit;
+        };
+    }
+
     out(alloc, "Recording video to {s} (up to {d}s)...\n", .{ out_path, duration_s });
 
     var reader_buf: [4096]u8 = undefined;
@@ -1468,12 +1697,20 @@ fn cmdVideo(alloc: Allocator, cfg: *const Config, args: []const []const u8) u8 {
             if (soi > 0) dropFront(&pending, soi);
             switch (scanJpegFrame(pending.items)) {
                 .complete => |frame_len| {
-                    file.writeAll(pending.items[0..frame_len]) catch |e| {
-                        errOut(alloc, "camera-agent: write to {s} failed: {s}\n", .{ out_path, @errorName(e) });
-                        return fail_exit;
-                    };
+                    const frame_bytes = pending.items[0..frame_len];
+                    if (avi) |*a| {
+                        a.writeFrame(alloc, frame_bytes, std.time.milliTimestamp()) catch |e| {
+                            errOut(alloc, "camera-agent: write to {s} failed: {s}\n", .{ out_path, @errorName(e) });
+                            return fail_exit;
+                        };
+                    } else {
+                        file.writeAll(frame_bytes) catch |e| {
+                            errOut(alloc, "camera-agent: write to {s} failed: {s}\n", .{ out_path, @errorName(e) });
+                            return fail_exit;
+                        };
+                        bytes_written += frame_len;
+                    }
                     frames += 1;
-                    bytes_written += frame_len;
                     dropFront(&pending, frame_len);
                 },
                 .incomplete => break,
@@ -1485,10 +1722,20 @@ fn cmdVideo(alloc: Allocator, cfg: *const Config, args: []const []const u8) u8 {
         if (pending.items.len > 64 * 1024 * 1024) break;
     }
 
-    const elapsed_s = @as(f64, @floatFromInt(std.time.milliTimestamp() - start_ms)) / 1000.0;
+    const elapsed_ms = std.time.milliTimestamp() - start_ms;
+    const elapsed_s = @as(f64, @floatFromInt(elapsed_ms)) / 1000.0;
     if (frames == 0) {
         errOut(alloc, "camera-agent: no video frames received from the device.\n", .{});
         return fail_exit;
+    }
+    if (avi) |*a| {
+        a.finalize(elapsed_ms) catch |e| {
+            errOut(alloc, "camera-agent: cannot finish {s}: {s}\n", .{ out_path, @errorName(e) });
+            return fail_exit;
+        };
+        bytes_written = a.pos;
+        out(alloc, "Video saved: {s} ({d} frames, {d} bytes, {d:.1}s, {d:.1} fps)\n", .{ out_path, frames, bytes_written, elapsed_s, a.fpsFloat(elapsed_ms) });
+        return 0;
     }
     out(alloc, "Video saved: {s} ({d} frames, {d} bytes, {d:.1}s)\n", .{ out_path, frames, bytes_written, elapsed_s });
     return 0;

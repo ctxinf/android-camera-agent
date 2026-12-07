@@ -70,7 +70,7 @@ camera-agent auth login http://100.101.102.158:8080/cam --user admin
 camera-agent status
 camera-agent snapshot
 camera-agent snapshot -o door.jpg --facing back --width 1920 --quality 90
-camera-agent video --duration 30 -o clip.mjpeg
+camera-agent video --duration 30 -o clip.avi
 camera-agent config set --facing front
 ```
 
@@ -84,7 +84,7 @@ camera-agent config set --facing front
 | `camera-agent auth logout` | Delete the saved config |
 | `camera-agent status` | Device status (`GET /api/status`) |
 | `camera-agent snapshot [-o <file>] [--facing front\|back] [--width <n>] [--height <n>] [--fps <n>] [--quality <n>] [--rotation <deg>]` | Save a JPEG (`GET /snapshot.jpg`); default `snapshot-<timestamp>.jpg`. Camera options are temporary: they apply to this capture only and do not change the device configuration |
-| `camera-agent video [-o <file>] [--duration <s>] [--frames <n>] [camera options]` | Record the MJPEG stream (`GET /video.mjpeg`) to a file as raw MJPEG (complete JPEG frames back-to-back, playable by common players); default 10s to `video-<timestamp>.mjpeg` (local time), stops at whichever of `--duration`/`--frames` comes first. Camera options are temporary, as with snapshot |
+| `camera-agent video [-o <file>] [--duration <s>] [--frames <n>] [camera options]` | Record the MJPEG stream (`GET /video.mjpeg`) to a file as AVI (MJPG) with the measured frame rate, so players pace and seek correctly; default 10s to `video-<timestamp>.avi` (local time), stops at whichever of `--duration`/`--frames` comes first. `--format mjpeg` writes bare back-to-back JPEG frames instead. Camera options are temporary, as with snapshot |
 | `camera-agent config get` | Current camera configuration (`GET /api/camera`) |
 | `camera-agent config set [--facing front\|back] [--width <n>] [--height <n>] [--fps <n>] [--quality <n>] [--rotation <deg>]` | Update configuration (`POST /api/camera`); only given fields are sent |
 | `camera-agent warmup [--duration <s>]` | Wake the camera (`POST /api/v1/warmup`, default 5s) |
