@@ -424,7 +424,7 @@ class MainActivity : AppCompatActivity() {
                 path = "/mcp",
                 method = "POST (JSON-RPC 2.0), GET (Discover)",
                 contentType = "application/json",
-                description = getString(R.string.ui_standard_mcp_agent_protocol_supports_get_snapshot_get_status_set_),
+                description = getString(R.string.ui_standard_mcp_agent_protocol_supports_get_photo_get_status_set_),
                 authRequired = repo.authEnabled
             )
         }
