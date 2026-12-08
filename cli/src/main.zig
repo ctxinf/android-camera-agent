@@ -64,6 +64,12 @@ const Config = struct {
     ov_facing_shared: ?[]u8 = null,
     ov_facing_snapshot: ?[]u8 = null,
     ov_facing_video: ?[]u8 = null,
+    /// Output-location defaults (override.out): a value ending
+    /// in '/' is a directory for timestamped names, anything
+    /// else is the exact file path.
+    ov_out_shared: ?[]u8 = null,
+    ov_out_snapshot: ?[]u8 = null,
+    ov_out_video: ?[]u8 = null,
     /// Validation problem with the override object, if any. Only
     /// snapshot/video enforce it; other commands keep working.
     override_error: ?[]u8 = null,
@@ -78,6 +84,9 @@ const Config = struct {
         if (self.ov_facing_shared) |v| alloc.free(v);
         if (self.ov_facing_snapshot) |v| alloc.free(v);
         if (self.ov_facing_video) |v| alloc.free(v);
+        if (self.ov_out_shared) |v| alloc.free(v);
+        if (self.ov_out_snapshot) |v| alloc.free(v);
+        if (self.ov_out_video) |v| alloc.free(v);
         if (self.override_error) |v| alloc.free(v);
         if (self.override_raw) |v| alloc.free(v);
     }
@@ -268,6 +277,7 @@ fn parseOverrideFields(
     value: std.json.Value,
     path: []const u8,
     facing_slot: *?[]u8,
+    out_slot: *?[]u8,
     err_msg: *?[]u8,
 ) !CaptureOptions {
     if (value != .object) {
@@ -286,6 +296,14 @@ fn parseOverrideFields(
             }
             facing_slot.* = try alloc.dupe(u8, val.string);
             opts.facing = facing_slot.*.?;
+            continue;
+        }
+        if (std.mem.eql(u8, key, "out")) {
+            if (val != .string or val.string.len == 0) {
+                err_msg.* = std.fmt.allocPrint(alloc, "{s}.out must be a non-empty string", .{path}) catch null;
+                return error.InvalidOverride;
+            }
+            out_slot.* = try alloc.dupe(u8, val.string);
             continue;
         }
         const ranges = .{
@@ -321,7 +339,7 @@ fn parseOverrideFields(
         {
             continue;
         }
-        err_msg.* = std.fmt.allocPrint(alloc, "unknown key '{s}.{s}' (want facing, width, height, fps, quality, rotation{s})", .{
+        err_msg.* = std.fmt.allocPrint(alloc, "unknown key '{s}.{s}' (want facing, width, height, fps, quality, rotation, out{s})", .{
             path, key, if (std.mem.eql(u8, path, "override")) ", snapshot, video" else "",
         }) catch null;
         return error.InvalidOverride;
@@ -333,19 +351,19 @@ fn loadOverrides(alloc: Allocator, cfg: *Config, obj: std.json.ObjectMap) void {
     const v = obj.get("override") orelse return;
     cfg.override_raw = std.json.Stringify.valueAlloc(alloc, v, .{ .whitespace = .indent_2 }) catch null;
     var msg: ?[]u8 = null;
-    cfg.ov_shared = parseOverrideFields(alloc, v, "override", &cfg.ov_facing_shared, &msg) catch {
+    cfg.ov_shared = parseOverrideFields(alloc, v, "override", &cfg.ov_facing_shared, &cfg.ov_out_shared, &msg) catch {
         cfg.override_error = msg;
         return;
     };
     if (v == .object) {
         if (v.object.get("snapshot")) |sv| {
-            cfg.ov_snapshot = parseOverrideFields(alloc, sv, "override.snapshot", &cfg.ov_facing_snapshot, &msg) catch {
+            cfg.ov_snapshot = parseOverrideFields(alloc, sv, "override.snapshot", &cfg.ov_facing_snapshot, &cfg.ov_out_snapshot, &msg) catch {
                 cfg.override_error = msg;
                 return;
             };
         }
         if (v.object.get("video")) |vv| {
-            cfg.ov_video = parseOverrideFields(alloc, vv, "override.video", &cfg.ov_facing_video, &msg) catch {
+            cfg.ov_video = parseOverrideFields(alloc, vv, "override.video", &cfg.ov_facing_video, &cfg.ov_out_video, &msg) catch {
                 cfg.override_error = msg;
                 return;
             };
@@ -371,8 +389,13 @@ fn commandOverrides(cfg: *const Config, is_video: bool) CaptureOptions {
     return mergeOptions(if (is_video) cfg.ov_video else cfg.ov_snapshot, cfg.ov_shared);
 }
 
+/// The override output location for one command.
+fn overrideOut(cfg: *const Config, is_video: bool) ?[]const u8 {
+    return (if (is_video) cfg.ov_out_video else cfg.ov_out_snapshot) orelse cfg.ov_out_shared;
+}
+
 /// "facing=front, width=1920, fps=10" for the fields that are set.
-fn formatOptions(alloc: Allocator, opts: CaptureOptions) ![]u8 {
+fn formatOptions(alloc: Allocator, opts: CaptureOptions, out_val: ?[]const u8) ![]u8 {
     var list: std.ArrayList(u8) = .empty;
     errdefer list.deinit(alloc);
     var first = true;
@@ -393,6 +416,10 @@ fn formatOptions(alloc: Allocator, opts: CaptureOptions) ![]u8 {
             first = false;
             try list.print(alloc, "{s}={d}", .{ f[0], n });
         }
+    }
+    if (out_val) |o| {
+        if (!first) try list.appendSlice(alloc, ", ");
+        try list.print(alloc, "out={s}", .{o});
     }
     return list.toOwnedSlice(alloc);
 }
@@ -1190,11 +1217,22 @@ const guide_text =
     \\     check with `camera-agent auth status`.
     \\       "override": {
     \\         "rotation": 90, "quality": 95,
+    \\         "out": "~/pics/camera/",
     \\         "video": { "fps": 10 },
     \\         "snapshot": { "quality": 100 }
     \\       }
     \\     Fields: facing (front|back), width, height, fps,
-    \\     quality, rotation — same ranges as the flags. Shared
+    \\     quality, rotation — same ranges as the flags — plus
+    \\     "out", the output location: a value ending in / is a
+    \\     directory (timestamped names are created inside it,
+    \\     e.g. "~/pics/camera/"); any other value is the exact
+    \\     file path, overwritten on each capture (e.g.
+    \\     "~/pics/latest.jpg"). ~ expands to your home
+    \\     directory; the directory must already exist.
+    \\     Precedence: -o flag > override.<command>.out >
+    \\     override.out > timestamped name in the current
+    \\     directory. The Output line marks override paths
+    \\     (default). Shared
     \\     fields apply to both commands; the "snapshot"/"video"
     \\     sub-objects refine them per command. Precedence per
     \\     field: flag > override.<command> > override > device
@@ -1264,9 +1302,10 @@ fn printCommandHelp(alloc: Allocator, cmd: []const u8) void {
         \\all of it (errors still go to stderr).
         \\
         \\Persistent per-client defaults can live in the config
-        \\file's "override" object (marked "(default)" above);
-        \\--no-overrides skips them for one capture. See
-        \\`camera-agent guide`.
+        \\file's "override" object (marked "(default)" above),
+        \\including the output location ("out": a directory
+        \\ending in /, or an exact path). --no-overrides skips
+        \\them for one capture. See `camera-agent guide`.
         \\Example: camera-agent snapshot -o door.jpg --facing back --width 1920 --height 1080 --quality 90
         \\
 
@@ -1297,8 +1336,9 @@ fn printCommandHelp(alloc: Allocator, cmd: []const u8) void {
         \\and the result line reports frames, size, time and fps.
         \\-q / --quiet silences all of it (errors still go to
         \\stderr). Config-file "override" defaults (marked
-        \\"(default)") apply as with snapshot; --no-overrides
-        \\skips them for one recording. See `camera-agent guide`.
+        \\"(default)") apply as with snapshot, including the
+        \\output location ("out"); --no-overrides skips them
+        \\for one recording. See `camera-agent guide`.
         \\Example: camera-agent video --duration 30 --facing back --quality 70
         \\
 
@@ -1490,17 +1530,16 @@ fn printCaptureParams(
     alloc: Allocator,
     cfg: *const Config,
     out_path: []const u8,
+    out_from_override: bool,
     out_note: ?[]const u8,
     flags: CaptureOptions,
     ov: CaptureOptions,
     device: ?*const DeviceCamera,
 ) void {
     out(alloc, "Endpoint: {s}\n", .{cfg.endpoint.?});
-    if (out_note) |note| {
-        out(alloc, "Output: {s} ({s})\n", .{ out_path, note });
-    } else {
-        out(alloc, "Output: {s}\n", .{out_path});
-    }
+    out(alloc, "Output: {s}{s}", .{ out_path, if (out_from_override) " (default)" else "" });
+    if (out_note) |note| out(alloc, " ({s})", .{note});
+    out(alloc, "\n", .{});
 
     const Source = enum { flag, override, device, none };
     const Resolved = struct { v: ?i64, src: Source };
@@ -1609,17 +1648,90 @@ fn printCaptureParams(
     out(alloc, "{s}\n", .{line.items});
 }
 
+/// The override layer for one capture: camera options plus the
+/// output-location default.
+const CapDefaults = struct {
+    opts: CaptureOptions = .{},
+    out: ?[]const u8 = null,
+};
+
 /// Gate for snapshot/video: a broken override object fails the
 /// capture with a named error, unless --no-overrides skips the
 /// layer entirely. Returns the override layer to apply.
-fn captureOverrides(alloc: Allocator, cfg: *const Config, args: []const []const u8, is_video: bool) ?CaptureOptions {
-    if (hasFlag(args, "--no-overrides")) return CaptureOptions{};
+fn captureOverrides(alloc: Allocator, cfg: *const Config, args: []const []const u8, is_video: bool) ?CapDefaults {
+    if (hasFlag(args, "--no-overrides")) return .{};
     if (cfg.override_error) |e| {
         errOut(alloc, "camera-agent: invalid override in config: {s}.\n", .{e});
         errOut(alloc, "Fix the \"override\" object in ~/.config/camera-agent/config.json, or pass --no-overrides for this capture.\n", .{});
         return null;
     }
-    return commandOverrides(cfg, is_video);
+    return .{ .opts = commandOverrides(cfg, is_video), .out = overrideOut(cfg, is_video) };
+}
+
+fn dirExists(path: []const u8) bool {
+    var d = if (std.fs.path.isAbsolute(path))
+        std.fs.openDirAbsolute(path, .{}) catch return false
+    else
+        std.fs.cwd().openDir(path, .{}) catch return false;
+    d.close();
+    return true;
+}
+
+fn parentDirExists(path: []const u8) bool {
+    return dirExists(std.fs.path.dirname(path) orelse ".");
+}
+
+/// Expand a leading ~ or ~/ to the home directory.
+fn expandHome(alloc: Allocator, path: []const u8) ?[]u8 {
+    const tilde = std.mem.eql(u8, path, "~") or std.mem.startsWith(u8, path, "~/") or std.mem.startsWith(u8, path, "~\\");
+    if (!tilde) return alloc.dupe(u8, path) catch null;
+    const home = std.process.getEnvVarOwned(alloc, "HOME") catch
+        std.process.getEnvVarOwned(alloc, "USERPROFILE") catch {
+        errOut(alloc, "camera-agent: cannot expand '~' in override.out: HOME is not set.\n", .{});
+        return null;
+    };
+    defer alloc.free(home);
+    if (path.len == 1) return alloc.dupe(u8, home) catch null;
+    return std.fs.path.join(alloc, &.{ home, path[2..] }) catch null;
+}
+
+const ResolvedOut = struct { path: []u8, from_override: bool };
+
+/// Resolve the output path: -o flag > override.out > the
+/// timestamped default name. An override.out ending in '/' is a
+/// directory that receives the timestamped name; any other
+/// value is the exact file path (overwritten each capture).
+/// The directory must already exist. Prints its own error and
+/// returns null on failure.
+fn resolveOutPath(alloc: Allocator, flag_out: ?[]const u8, ov_out: ?[]const u8, default_name: []const u8) ?ResolvedOut {
+    if (flag_out) |f| {
+        if (!parentDirExists(f)) {
+            errOut(alloc, "camera-agent: output directory does not exist: {s}\n", .{std.fs.path.dirname(f) orelse "."});
+            return null;
+        }
+        return .{ .path = alloc.dupe(u8, f) catch return null, .from_override = false };
+    }
+    if (ov_out) |o| {
+        const dir_form = o.len > 0 and (o[o.len - 1] == '/' or o[o.len - 1] == '\\');
+        const expanded = expandHome(alloc, o) orelse return null;
+        defer alloc.free(expanded);
+        if (dir_form) {
+            const trimmed = std.mem.trimRight(u8, expanded, "/\\");
+            const dir_path = if (trimmed.len == 0) expanded[0..1] else trimmed;
+            if (!dirExists(dir_path)) {
+                errOut(alloc, "camera-agent: output directory does not exist: {s} (from override.out; create it or fix the path)\n", .{dir_path});
+                return null;
+            }
+            const joined = std.fs.path.join(alloc, &.{ dir_path, default_name }) catch return null;
+            return .{ .path = joined, .from_override = true };
+        }
+        if (!parentDirExists(expanded)) {
+            errOut(alloc, "camera-agent: output directory does not exist: {s} (parent of override.out {s}; create it or fix the path)\n", .{ std.fs.path.dirname(expanded) orelse ".", o });
+            return null;
+        }
+        return .{ .path = alloc.dupe(u8, expanded) catch return null, .from_override = true };
+    }
+    return .{ .path = alloc.dupe(u8, default_name) catch return null, .from_override = false };
 }
 
 fn buildCameraBody(alloc: Allocator, args: []const []const u8) !?[]u8 {
@@ -1703,20 +1815,20 @@ fn cmdSnapshot(alloc: Allocator, cfg: *const Config, args: []const []const u8) u
     if (!validateCaptureArgs(alloc, args, false)) return usage_exit;
     const quiet = isQuiet(args);
     const flag_opts = parseCaptureOptions(alloc, args) catch return usage_exit;
-    const ov = captureOverrides(alloc, cfg, args, false) orelse return fail_exit;
+    const defaults = captureOverrides(alloc, cfg, args, false) orelse return fail_exit;
+    const ov = defaults.opts;
     const opts = mergeOptions(flag_opts, ov);
-    const out_path_owned: ?[]u8 = if (flagValue(args, "-o") == null and flagValue(args, "--output") == null)
-        timestampName(alloc, "snapshot", "jpg") catch null
-    else
-        null;
-    defer if (out_path_owned) |p| alloc.free(p);
-    const out_path = flagValue(args, "-o") orelse flagValue(args, "--output") orelse out_path_owned orelse "snapshot.jpg";
+    const default_name_owned: ?[]u8 = timestampName(alloc, "snapshot", "jpg") catch null;
+    defer if (default_name_owned) |p| alloc.free(p);
+    const resolved = resolveOutPath(alloc, flagValue(args, "-o") orelse flagValue(args, "--output"), defaults.out, default_name_owned orelse "snapshot.jpg") orelse return fail_exit;
+    defer alloc.free(resolved.path);
+    const out_path = resolved.path;
 
     const start_ms = std.time.milliTimestamp();
     if (!quiet) {
         var device = fetchDeviceCamera(alloc, cfg);
         defer if (device) |*d| d.deinit(alloc);
-        printCaptureParams(alloc, cfg, out_path, null, flag_opts, ov, if (device) |*d| d else null);
+        printCaptureParams(alloc, cfg, out_path, resolved.from_override, null, flag_opts, ov, if (device) |*d| d else null);
         out(alloc, "Capturing snapshot...\n", .{});
     }
 
@@ -2087,23 +2199,22 @@ fn cmdVideo(alloc: Allocator, cfg: *const Config, args: []const []const u8) u8 {
         errOut(alloc, "camera-agent: --format must be avi or mjpeg.\n", .{});
         return usage_exit;
     };
-    const out_path_owned: ?[]u8 = if (flagValue(args, "-o") == null and flagValue(args, "--output") == null)
-        timestampName(alloc, "video", if (format == .avi) "avi" else "mjpeg") catch null
-    else
-        null;
-    defer if (out_path_owned) |p| alloc.free(p);
-    const out_path = flagValue(args, "-o") orelse flagValue(args, "--output") orelse out_path_owned orelse (if (format == .avi) "video.avi" else "video.mjpeg");
-
     const quiet = isQuiet(args);
     const flag_opts = parseCaptureOptions(alloc, args) catch return usage_exit;
-    const ov = captureOverrides(alloc, cfg, args, true) orelse return fail_exit;
+    const defaults = captureOverrides(alloc, cfg, args, true) orelse return fail_exit;
+    const ov = defaults.opts;
     const opts = mergeOptions(flag_opts, ov);
+    const default_name_owned: ?[]u8 = timestampName(alloc, "video", if (format == .avi) "avi" else "mjpeg") catch null;
+    defer if (default_name_owned) |p| alloc.free(p);
+    const resolved = resolveOutPath(alloc, flagValue(args, "-o") orelse flagValue(args, "--output"), defaults.out, default_name_owned orelse (if (format == .avi) "video.avi" else "video.mjpeg")) orelse return fail_exit;
+    defer alloc.free(resolved.path);
+    const out_path = resolved.path;
     if (!quiet) {
         var device = fetchDeviceCamera(alloc, cfg);
         defer if (device) |*d| d.deinit(alloc);
         const note = std.fmt.allocPrint(alloc, "{s}, up to {d}s", .{ format_name, duration_s }) catch null;
         defer if (note) |n| alloc.free(n);
-        printCaptureParams(alloc, cfg, out_path, note, flag_opts, ov, if (device) |*d| d else null);
+        printCaptureParams(alloc, cfg, out_path, resolved.from_override, note, flag_opts, ov, if (device) |*d| d else null);
     }
 
     const query = buildCameraQuery(alloc, opts) catch return usage_exit;
@@ -2514,13 +2625,13 @@ fn cmdAuthStatus(alloc: Allocator, cfg: *const Config) u8 {
         out(alloc, "overrides: invalid ({s})\n", .{e});
     } else {
         const layers = .{
-            .{ "overrides", cfg.ov_shared },
-            .{ "overrides (snapshot)", cfg.ov_snapshot },
-            .{ "overrides (video)", cfg.ov_video },
+            .{ "overrides", cfg.ov_shared, cfg.ov_out_shared },
+            .{ "overrides (snapshot)", cfg.ov_snapshot, cfg.ov_out_snapshot },
+            .{ "overrides (video)", cfg.ov_video, cfg.ov_out_video },
         };
         inline for (layers) |layer| {
-            if (!layer[1].isEmpty()) {
-                if (formatOptions(alloc, layer[1])) |text| {
+            if (!layer[1].isEmpty() or layer[2] != null) {
+                if (formatOptions(alloc, layer[1], layer[2])) |text| {
                     defer alloc.free(text);
                     out(alloc, "{s}: {s}\n", .{ layer[0], text });
                 } else |_| {}

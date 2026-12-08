@@ -117,6 +117,7 @@ supported way for agents and scripts), then verify with
   "override": {
     "rotation": 90,
     "quality": 95,
+    "out": "~/pics/camera/",
     "video": { "fps": 10 },
     "snapshot": { "quality": 100 }
   }
@@ -124,7 +125,16 @@ supported way for agents and scripts), then verify with
 ```
 
 Fields are `facing` (`front`/`back`), `width`, `height`, `fps`,
-`quality`, `rotation` — same ranges as the flags. Shared fields
+`quality`, `rotation` — same ranges as the flags — plus `out`,
+the output location. An `out` value ending in `/` is a directory:
+timestamped file names are created inside it (e.g.
+`"~/pics/camera/"`). Any other value is the exact file path,
+overwritten on each capture (e.g. `"~/pics/latest.jpg"`). `~`
+expands to the home directory; the directory must already exist
+(the CLI errors rather than creating it). Output precedence:
+`-o` flag > `override.<command>.out` > `override.out` >
+timestamped name in the current directory; the `Output:` line
+marks override-sourced paths `(default)`. Shared fields
 apply to both commands; the `snapshot`/`video` sub-objects refine
 them per command. Precedence per field: command-line flag >
 `override.<command>` > `override` > device configuration. The

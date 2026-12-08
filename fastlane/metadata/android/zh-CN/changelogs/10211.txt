@@ -1,0 +1,1 @@
+CLI：override.out 设置默认输出位置——以 / 结尾是目录，时间戳文件名生成其中（如 "~/pics/camera/"）；其他值是确切文件路径，每次覆盖（如 "~/pics/latest.jpg"）。可共享或按命令独立（override.snapshot.out / override.video.out）；-o 仍优先，--no-overrides 可绕过，~ 展开为 home，Output 行对 override 来源标 (default)。输出目录不存在时直接报错指明路径，不再等到写入才失败。
