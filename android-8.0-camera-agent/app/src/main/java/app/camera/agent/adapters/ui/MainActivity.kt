@@ -95,6 +95,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var chipWarmup: Chip
     private lateinit var chipHealth: Chip
     private lateinit var chipCli: Chip
+    private lateinit var chipPanel: Chip
     private lateinit var tvEndpointSummary: TextView
 
     // Background Service Card (At Bottom)
@@ -177,6 +178,7 @@ class MainActivity : AppCompatActivity() {
         chipWarmup = findViewById(R.id.chipWarmup)
         chipHealth = findViewById(R.id.chipHealth)
         chipCli = findViewById(R.id.chipCli)
+        chipPanel = findViewById(R.id.chipPanel)
         tvEndpointSummary = findViewById(R.id.tvEndpointSummary)
 
         // Bottom Background Service Card
@@ -341,7 +343,7 @@ class MainActivity : AppCompatActivity() {
 
         btnQuickSnapshot.setOnClickListener {
             wakeScreen()
-            openUrlOrDetail("/snapshot.jpg")
+            openUrlOrDetail("/photo.jpg")
         }
 
         btnQuickVideo.setOnClickListener {
@@ -380,8 +382,8 @@ class MainActivity : AppCompatActivity() {
         chipSnapshot.setOnClickListener {
             wakeScreen()
             showEndpointDetail(
-                title = "JPEG Snapshot",
-                path = "/snapshot.jpg",
+                title = "JPEG Photo",
+                path = "/photo.jpg",
                 method = "GET, HEAD",
                 contentType = "image/jpeg",
                 description = getString(R.string.ui_take_a_single_real_time_snapshot_supports_head_activity_detection),
@@ -474,6 +476,11 @@ class MainActivity : AppCompatActivity() {
                 authRequired = repo.authEnabled
             )
         }
+
+        chipPanel.setOnClickListener {
+            wakeScreen()
+            openUrlOrDetail("/panel.html")
+        }
     }
 
     private fun showEndpointDetail(
@@ -493,7 +500,7 @@ class MainActivity : AppCompatActivity() {
         refreshEndpointDetail = {
             showEndpointDetail(
                 title, path, method, contentType, description,
-                authRequired = appGraph.settingsRepository.authEnabled && path != "/health",
+                authRequired = appGraph.settingsRepository.authEnabled && path != "/health" && path != "/panel.html",
                 haRole = haRole
             )
         }

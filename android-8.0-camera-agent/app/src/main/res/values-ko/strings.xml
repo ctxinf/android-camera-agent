@@ -143,7 +143,7 @@
     <string name="ui_take_a_single_real_time_snapshot_supports_head_activity_detection">"단일 실시간 스냅샷을 찍습니다. 카메라를 깨우지 않고 HEAD 활동 감지를 지원합니다. Home Assistant에서 MJPEG IP 카메라 통합을 사용하고 스틸 이미지 URL을 입력하는 것이 좋습니다."</string>
     <string name="ui_standard_continuous_mjpeg_video_streaming_supports_browser_and_vl">"표준 연속 MJPEG 비디오 스트리밍. 브라우저 및 VLC 재생을 지원합니다. 홈어시스턴트에 접근할 때 MJPEG IP 카메라 통합을 사용하고 MJPEG URL을 입력하는 것이 좋습니다."</string>
     <string name="ui_query_the_current_camera_running_status_front_and_rear_lenses_res">"현재 카메라 작동 상태, 전면 및 후면 렌즈, 해상도, 실제 프레임 속도, 온라인 연결 수 및 시스템 상태를 쿼리합니다."</string>
-    <string name="ui_standard_mcp_agent_protocol_supports_get_snapshot_get_status_set_">"표준 MCP 에이전트 프로토콜. get_snapshot, get_status, set_camera_facing, set_camera_enabled 및 기타 도구를 지원합니다."</string>
+    <string name="ui_standard_mcp_agent_protocol_supports_get_photo_get_status_set_">"표준 MCP 에이전트 프로토콜. get_photo, get_status, set_camera_facing, set_camera_enabled 및 기타 도구를 지원합니다."</string>
     <string name="ui_read_or_dynamically_modify_the_resolution_fps_jpeg_compression_qu">"REST 인터페이스를 통해 해상도, FPS, JPEG 압축 품질, 연결 유지 시간 및 렌즈 방향을 읽거나 동적으로 수정합니다."</string>
     <string name="ui_activate_and_warm_up_the_camera2_hardware_for_a_specified_number_">"첫 번째 프레임 캡처의 콜드 스타트 ​​지연을 제거하려면 미리 지정된 시간(기본값 5초) 동안 Camera2 하드웨어를 활성화하고 예열하세요."</string>
     <string name="ui_lightweight_service_health_probe_endpoint_password_free_access_is">"경량 서비스 상태 프로브 엔드포인트입니다. 기본 인증이 켜져 있어도 비밀번호 없는 액세스는 항상 공개됩니다."</string>

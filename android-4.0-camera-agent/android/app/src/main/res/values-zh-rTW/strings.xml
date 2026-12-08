@@ -141,4 +141,6 @@
     <string name="language_follow_system">跟隨系統</string>
     <string name="ui_cli_download">CLI 下載</string>
     <string name="ui_cli_download_description">直接從這台裝置下載 camera-agent 命令列用戶端（Linux/macOS/Windows），在終端機或指令稿中控制相機。</string>
+    <string name="ui_web_panel">Web 面板</string>
+    <string name="ui_web_panel_description">瀏覽器預覽與臨時相機控制（鏡頭、解析度、幀率、品質、旋轉）。頁面本身無需登入即可開啟；它會探測狀態 API，裝置需要鑑權時用 Basic Auth 登入。</string>
 </resources>

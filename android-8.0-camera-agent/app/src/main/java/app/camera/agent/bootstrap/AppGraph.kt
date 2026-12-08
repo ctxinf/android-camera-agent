@@ -82,6 +82,13 @@ class AppGraph(
                 null
             }
         },
+        panelAssetProvider = {
+            try {
+                context.assets.open("panel.html").use { it.readBytes() }
+            } catch (e: Exception) {
+                null
+            }
+        },
     )
 
     val mqttManager: app.camera.agent.adapters.mqtt.MqttManager =

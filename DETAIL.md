@@ -20,7 +20,7 @@ Choose the 8.0+ version when your phone supports it. The two versions are native
 1. Install the APK and allow camera access when prompted.
 2. Connect the phone and your viewing device to the same network.
 3. Open the app, enable its background service and the HTTP or MCP service you want to use, and select a lens.
-4. Copy the relevant URL from **Connections and Interfaces**. Start with `/snapshot.jpg` in a browser.
+4. Copy the relevant URL from **Connections and Interfaces**. Start with `/photo.jpg` in a browser.
 
 HTTP defaults to port `8080`. The examples below use `http://PHONE_IP:8080`; replace it with the address shown in your app, including any configured path prefix. The base URL itself is not a web dashboard: use the listed endpoints.
 
@@ -28,7 +28,7 @@ HTTP defaults to port `8080`. The examples below use `http://PHONE_IP:8080`; rep
 
 Enabling a service makes the phone available for requests. It does not keep the camera capturing continuously.
 
-- A snapshot opens the camera, captures a frame, then lets it close after the configured keep-alive period.
+- A photo opens the camera, captures a frame, then lets it close after the configured keep-alive period.
 - An MJPEG viewer or local preview keeps the camera active while in use.
 - When all consumers disconnect and the keep-alive period ends, the camera is released.
 
@@ -42,9 +42,10 @@ Both versions provide these endpoints:
 
 | Method | Path | Use |
 | --- | --- | --- |
-| `GET` | `/snapshot.jpg` | One JPEG image |
+| `GET` | `/photo.jpg` | One JPEG image |
 | `GET` | `/video.mjpeg` | Live MJPEG stream |
 | `GET` | `/cli` | Download the `camera-agent` CLI from the device |
+| `GET` | `/panel.html` | Web panel: browser preview with temporary camera controls |
 | `GET` | `/api/status` | Device and camera status as JSON |
 | `GET`, `POST` | `/api/camera` | Read camera settings or switch the selected lens |
 | `POST` | `/mcp` | MCP requests; enable MCP separately |
@@ -53,7 +54,7 @@ Open image URLs in a browser or an MJPEG-compatible viewer. For scripts:
 
 ```bash
 curl http://PHONE_IP:8080/api/status
-curl http://PHONE_IP:8080/snapshot.jpg --output snapshot.jpg
+curl http://PHONE_IP:8080/photo.jpg --output photo.jpg
 curl --request POST http://PHONE_IP:8080/api/camera \
   --header 'Content-Type: application/json' \
   --data '{"facing":"back"}'
@@ -63,9 +64,13 @@ When HTTP basic authentication is enabled, add `--user YOUR_USERNAME` to curl; i
 
 Both versions accept camera configuration fields at `/api/camera` (`facing`, `targetWidth`, `targetHeight`, `targetFps`, `jpegQuality`, `rotationOffset`); `GET /api/camera` returns the full current configuration in both. Legacy notes: `targetFps` takes effect at most 30 (its pacing cap; the response reports the effective value), and `rotationOffset` snaps to quarter turns (0/90/180/270), matching its on-device rotate control. The 8.0+ version additionally accepts `retentionGracePeriodSec`, and provides `POST /api/v1/warmup` with `{"durationSec":5}` and `GET /health`. Use the interface descriptions in the app and the MCP tool schemas for the version you installed.
 
-Both versions accept **temporary per-request camera settings** as query parameters on `/snapshot.jpg` and `/video.mjpeg`: `facing` (`back`/`front`), `targetWidth`, `targetHeight`, `targetFps`, `jpegQuality`, and `rotationOffset` (8.0+ also accepts `facing=external`). They apply to that request only — the stored configuration is not changed — and an invalid value returns `400`. Example: `curl "http://PHONE_IP:8080/snapshot.jpg?facing=front&targetWidth=1920&jpegQuality=90"`. While a stream with temporary settings is running, the live session uses them; the stored settings return when it ends.
+Both versions accept **temporary per-request camera settings** as query parameters on `/photo.jpg` and `/video.mjpeg`: `facing` (`back`/`front`), `targetWidth`, `targetHeight`, `targetFps`, `jpegQuality`, and `rotationOffset` (8.0+ also accepts `facing=external`). They apply to that request only — the stored configuration is not changed — and an invalid value returns `400`. Example: `curl "http://PHONE_IP:8080/photo.jpg?facing=front&targetWidth=1920&jpegQuality=90"`. While a stream with temporary settings is running, the live session uses them; the stored settings return when it ends.
 
 The CLI is embedded in the app: open `http://PHONE_IP:8080/cli` (with your path prefix, if set) to download the `camera-agent` binaries, checksums, and installer for Linux, macOS, and Windows directly from the phone. The same Basic Auth and path-prefix rules apply.
+
+## Web panel
+
+Open `http://PHONE_IP:8080/panel.html` (with your path prefix, if set) for a browser client: live MJPEG preview, photo capture, in-browser recording, and temporary controls for facing, resolution, frame rate, JPEG quality and rotation. The controls apply to the preview and captures from that page only; the stored device configuration is never changed. The page itself loads without sign-in: it probes `/api/status`, and when the device requires authentication it shows a sign-in view (`panel.html#login`) and then calls the APIs with Basic Auth. Light/dark follows the system with a manual toggle, and the layout adapts to phones and desktops.
 
 ## MCP
 
@@ -75,7 +80,7 @@ Configure your agent's MCP client with this URL and credentials, then ask it to 
 
 | Tool | Use |
 | --- | --- |
-| `get_snapshot` | Capture a JPEG and return image content to the agent |
+| `get_photo` | Capture a JPEG and return image content to the agent |
 | `get_status` | Read camera and device status |
 | `set_camera_facing` | Select front or rear camera |
 | `set_camera_config` | Change image settings; parameters differ by version |
@@ -104,10 +109,10 @@ Add the [MJPEG IP Camera integration](https://www.home-assistant.io/integrations
 | Field | Value |
 | --- | --- |
 | MJPEG URL | `http://PHONE_IP:8080/video.mjpeg` |
-| Still image URL | `http://PHONE_IP:8080/snapshot.jpg` |
+| Still image URL | `http://PHONE_IP:8080/photo.jpg` |
 | Username / password | The app's HTTP credentials, if enabled |
 
-Include your path prefix in both URLs if you configured one. A persistent live view or frequent thumbnail refreshes will keep activating the camera. Use occasional snapshots when you want it to spend more time idle.
+Include your path prefix in both URLs if you configured one. A persistent live view or frequent thumbnail refreshes will keep activating the camera. Use occasional photos when you want it to spend more time idle.
 
 ### Entities and controls through MQTT
 

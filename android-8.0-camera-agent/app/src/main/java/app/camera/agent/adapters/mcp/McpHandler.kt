@@ -121,10 +121,10 @@ class McpHandler(
 
     private fun buildToolsArray(): JsonArray {
         return buildJsonArray {
-            // 1. get_snapshot
+            // 1. get_photo
             add(buildJsonObject {
-                put("name", "get_snapshot")
-                put("description", "Capture a photo snapshot from the camera hardware. Returns JPEG image base64 encoded and size metadata.")
+                put("name", "get_photo")
+                put("description", "Capture a photo from the camera hardware. Returns JPEG image base64 encoded and size metadata.")
                 putJsonObject("inputSchema") {
                     put("type", "object")
                     putJsonObject("properties") {
@@ -229,7 +229,7 @@ class McpHandler(
         val arguments = params["arguments"] as? JsonObject ?: JsonObject(emptyMap())
 
         return try { when (toolName) {
-            "get_snapshot" -> executeGetSnapshot(id, arguments)
+            "get_photo" -> executeGetPhoto(id, arguments)
             "get_status" -> executeGetStatus(id)
             "set_camera_facing" -> executeSetFacing(id, arguments)
             "set_camera_enabled" -> executeSetEnabled(id, arguments)
@@ -241,7 +241,7 @@ class McpHandler(
         }
     }
 
-    private fun executeGetSnapshot(id: JsonElement, args: JsonObject): String {
+    private fun executeGetPhoto(id: JsonElement, args: JsonObject): String {
         val config = cameraController.config.value
         val isEnabled = config.enabled
 

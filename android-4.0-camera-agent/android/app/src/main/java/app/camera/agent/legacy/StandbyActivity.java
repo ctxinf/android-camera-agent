@@ -212,12 +212,13 @@ public class StandbyActivity extends Activity {
         if (ip == null) { infoView.setText(R.string.notif_no_network); return; }
         final String base = "http://" + ip + ":" + port + settings.httpPathPrefix();
         android.text.SpannableStringBuilder text = new android.text.SpannableStringBuilder(base + "\n");
-        addEndpoint(text, base, "/snapshot.jpg", getString(R.string.ui_jpeg_real_time_capture), "GET, HEAD", "image/jpeg", getString(R.string.ui_get_a_single_live_photo_when_connecting_to_home_assistant_it_is_r));
+        addEndpoint(text, base, "/photo.jpg", getString(R.string.ui_jpeg_real_time_capture), "GET, HEAD", "image/jpeg", getString(R.string.ui_get_a_single_live_photo_when_connecting_to_home_assistant_it_is_r));
         addEndpoint(text, base, "/video.mjpeg", getString(R.string.ui_mjpeg_video_stream), "GET, HEAD", "multipart/x-mixed-replace", getString(R.string.ui_continuous_jpeg_video_streaming_browser_and_vlc_supported_when_co));
         addEndpoint(text, base, "/api/status", getString(R.string.ui_device_status), "GET, HEAD", "application/json", getString(R.string.ui_query_the_camera_resolution_number_of_connections_and_device_runn));
         addEndpoint(text, base, "/api/camera", getString(R.string.ui_camera_configuration), "GET, POST, HEAD", "application/json", getString(R.string.ui_read_or_modify_lens_resolution_fps_jpeg_quality_and_keepalive_set));
         if (settings.mcpEnabled()) addEndpoint(text, base, "/mcp", "MCP", "POST", "application/json", getString(R.string.ui_call_the_camera_tool_via_json_rpc_http_and_mcp_share_the_bind_add));
         addEndpoint(text, base, "/cli", getString(R.string.ui_cli_download), "GET, HEAD", "text/html", getString(R.string.ui_cli_download_description));
+        addEndpoint(text, base, "/panel.html", getString(R.string.ui_web_panel), "GET, HEAD", "text/html", getString(R.string.ui_web_panel_description));
         // Avoid replacing spans during polling while the user is pressing a link.
         if (!text.toString().equals(infoView.getText().toString())) infoView.setText(text);
     }

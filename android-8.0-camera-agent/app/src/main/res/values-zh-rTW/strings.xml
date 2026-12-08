@@ -95,7 +95,7 @@
     <string name="ui_accessible_within_the_same_lan">"同一區域網路內可存取"</string>
     <string name="ui_authentication_enabled">"已啟用認證"</string>
     <string name="ui_copy_link">"複製連結"</string>
-    <string name="ui_open_snapshot_link">"開啟快照連結"</string>
+    <string name="ui_open_snapshot_link">"開啟照片連結"</string>
     <string name="ui_open_video_link">"打開視頻連結"</string>
     <string name="ui_click_on_the_interface_to_view_the_description_and_parameters">"點選介面查看說明與參數"</string>
     <string name="ui_background_service_is_enabled">"後台服務已開啟"</string>
@@ -143,7 +143,7 @@
     <string name="ui_take_a_single_real_time_snapshot_supports_head_activity_detection">"單張即時抓圖拍照。支援 HEAD 探活，不喚醒攝影機。建議在 Home Assistant 中使用 MJPEG IP Camera 集成，填入 Still Image URL。"</string>
     <string name="ui_standard_continuous_mjpeg_video_streaming_supports_browser_and_vl">"標準連續 MJPEG 視訊串流。支援瀏覽器和 VLC 播放。接入 Home Assistant 時建議使用 MJPEG IP Camera 集成，填入 MJPEG URL。"</string>
     <string name="ui_query_the_current_camera_running_status_front_and_rear_lenses_res">"查詢目前相機運作狀態、前後鏡頭、解析度、實際幀率、線上連線數與系統狀態。"</string>
-    <string name="ui_standard_mcp_agent_protocol_supports_get_snapshot_get_status_set_">"標準 MCP 智能體協定。支援 get_snapshot, get_status, set_camera_facing, set_camera_enabled 等工具。"</string>
+    <string name="ui_standard_mcp_agent_protocol_supports_get_photo_get_status_set_">"標準 MCP 智能體協定。支援 get_photo, get_status, set_camera_facing, set_camera_enabled 等工具。"</string>
     <string name="ui_read_or_dynamically_modify_the_resolution_fps_jpeg_compression_qu">"透過 REST 介面讀取或動態修改解析度、FPS、JPEG 壓縮品質、保活時長與鏡頭方向。"</string>
     <string name="ui_activate_and_warm_up_the_camera2_hardware_for_a_specified_number_">"提前啟動並預熱 Camera2 硬體指定秒數（預設 5s），消除首格抓圖冷啟動延遲。"</string>
     <string name="ui_lightweight_service_health_probe_endpoint_password_free_access_is">"輕量級服務健康探活端點。即使開啟 Basic Auth 也始終公開免密存取。"</string>

@@ -1360,6 +1360,10 @@ const guide_text =
     \\   permission, and enable the HTTP service in the app. Note the
     \\   device endpoint (its base URL: IP, port — default 8080 — and
     \\   path prefix if you set one) and its credentials, if any.
+    \\   The device also serves a web panel at <endpoint>/panel.html:
+    \\   browser preview with temporary camera controls. It loads
+    \\   without sign-in and asks for the device credentials there
+    \\   when the device requires them.
     \\
     \\2. Log in (verifies the connection, then saves the config).
     \\   Interactive — prompts for endpoint, username and password:
@@ -1495,7 +1499,7 @@ fn printCommandHelp(alloc: Allocator, cmd: []const u8) void {
         \\                         [--quality <n>] [--rotation <deg>]
         \\
 
-        \\Capture a JPEG photo via GET /snapshot.jpg. Default file:
+        \\Capture a JPEG photo via GET /photo.jpg. Default file:
         \\photo-<timestamp>.jpg
         \\
 
@@ -2051,9 +2055,9 @@ fn cmdPhoto(alloc: Allocator, cfg: *const Config, args: []const []const u8) u8 {
     const query = buildCameraQuery(alloc, opts) catch return usage_exit;
     defer if (query) |q| alloc.free(q);
     const path = if (query) |q|
-        std.fmt.allocPrint(alloc, "/snapshot.jpg?{s}", .{q}) catch return fail_exit
+        std.fmt.allocPrint(alloc, "/photo.jpg?{s}", .{q}) catch return fail_exit
     else
-        alloc.dupe(u8, "/snapshot.jpg") catch return fail_exit;
+        alloc.dupe(u8, "/photo.jpg") catch return fail_exit;
     defer alloc.free(path);
 
     const res = httpRequest(alloc, cfg, .GET, path, null) catch |e| return reportHttpError(alloc, cfg, e);

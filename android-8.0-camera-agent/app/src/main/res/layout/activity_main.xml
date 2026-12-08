@@ -579,7 +579,7 @@
                             android:id="@+id/chipSnapshot"
                             android:layout_width="wrap_content"
                             android:layout_height="44dp"
-                            android:text="/snapshot.jpg"
+                            android:text="/photo.jpg"
                             style="@style/Widget.CameraAgent.PathChip" />
 
                         <com.google.android.material.button.MaterialButton
@@ -675,6 +675,13 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="/cli"
+                        style="@style/Widget.CameraAgent.PathChip" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chipPanel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="/panel.html"
                         style="@style/Widget.CameraAgent.PathChip" />
                 </com.google.android.material.chip.ChipGroup>
 

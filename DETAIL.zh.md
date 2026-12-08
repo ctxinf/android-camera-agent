@@ -20,7 +20,7 @@
 1. 安装 APK，按提示授予相机权限。
 2. 让手机和访问设备连到同一个网络。
 3. 打开应用，启用后台服务、需要的 HTTP 或 MCP 服务，并选择镜头。
-4. 从「连接与接口」复制地址，先在浏览器打开 `/snapshot.jpg` 看一张照片。
+4. 从「连接与接口」复制地址，先在浏览器打开 `/photo.jpg` 看一张照片。
 
 HTTP 默认端口为 `8080`。下文的 `http://PHONE_IP:8080` 都要换成应用实际显示的地址；设置了路径前缀时也要带上。根地址不是网页控制台，请使用列出的具体接口。
 
@@ -42,9 +42,10 @@ HTTP 默认端口为 `8080`。下文的 `http://PHONE_IP:8080` 都要换成应�
 
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
-| `GET` | `/snapshot.jpg` | 获取一张 JPEG 图片 |
+| `GET` | `/photo.jpg` | 获取一张 JPEG 图片 |
 | `GET` | `/video.mjpeg` | 观看 MJPEG 视频流 |
 | `GET` | `/cli` | 从设备下载 `camera-agent` CLI |
+| `GET` | `/panel.html` | Web 面板：浏览器预览与临时相机控制 |
 | `GET` | `/api/status` | 读取设备与相机状态 JSON |
 | `GET`、`POST` | `/api/camera` | 读取相机配置或切换镜头 |
 | `POST` | `/mcp` | MCP 请求，需单独启用 MCP |
@@ -53,8 +54,8 @@ HTTP 默认端口为 `8080`。下文的 `http://PHONE_IP:8080` 都要换成应�
 
 ```bash
 curl http://PHONE_IP:8080/api/status
-curl http://PHONE_IP:8080/snapshot.jpg --output snapshot.jpg
-curl "http://PHONE_IP:8080/snapshot.jpg?facing=front&targetWidth=1920&jpegQuality=90" --output front.jpg
+curl http://PHONE_IP:8080/photo.jpg --output photo.jpg
+curl "http://PHONE_IP:8080/photo.jpg?facing=front&targetWidth=1920&jpegQuality=90" --output front.jpg
 curl --request POST http://PHONE_IP:8080/api/camera \
   --header 'Content-Type: application/json' \
   --data '{"facing":"back"}'
@@ -64,9 +65,13 @@ curl --request POST http://PHONE_IP:8080/api/camera \
 
 两个版本的 `/api/camera` 都接受相机配置字段（`facing`、`targetWidth`、`targetHeight`、`targetFps`、`jpegQuality`、`rotationOffset`），`GET /api/camera` 在两个版本都返回完整当前配置。Legacy 注意：`targetFps` 实际生效上限为 30（其帧率上限，响应返回实际生效值），`rotationOffset` 按四分之一圈取整（0/90/180/270），与机身旋转按钮一致。8.0+ 版还接受 `retentionGracePeriodSec`，并提供 `POST /api/v1/warmup`（例如 `{"durationSec":5}`）和 `GET /health`。具体参数以所装版本的应用内接口说明和 MCP 工具声明为准。
 
-两个版本都支持在 `/snapshot.jpg` 与 `/video.mjpeg` 上用查询参数传**临时相机设置**：`facing`（`back`/`front`）、`targetWidth`、`targetHeight`、`targetFps`、`jpegQuality`、`rotationOffset`（8.0+ 还支持 `facing=external`）。它们只对本次请求生效，不改设备保存的配置；参数不合法返回 `400`。带临时设置的视频流运行期间，当前会话使用这些设置，流结束后恢复保存的配置。
+两个版本都支持在 `/photo.jpg` 与 `/video.mjpeg` 上用查询参数传**临时相机设置**：`facing`（`back`/`front`）、`targetWidth`、`targetHeight`、`targetFps`、`jpegQuality`、`rotationOffset`（8.0+ 还支持 `facing=external`）。它们只对本次请求生效，不改设备保存的配置；参数不合法返回 `400`。带临时设置的视频流运行期间，当前会话使用这些设置，流结束后恢复保存的配置。
 
 CLI 已内嵌在 app 中：打开 `http://PHONE_IP:8080/cli`（有路径前缀时带上前缀）即可直接从手机下载 Linux/macOS/Windows 的 `camera-agent`、校验和与安装脚本，鉴权与路径前缀规则与其它接口一致。
+
+## Web 面板
+
+打开 `http://PHONE_IP:8080/panel.html`（有路径前缀时带上前缀）即是浏览器客户端：MJPEG 实时预览、拍照、浏览器内录制，以及镜头、分辨率、帧率、JPEG 质量、旋转的临时控制。临时控制只对本页的预览与拍摄生效，不改设备保存的配置。页面本身无需登录即可打开：它会探测 `/api/status`，设备需要鉴权时显示登录视图（`panel.html#login`），登录后用 Basic Auth 调用接口。亮/暗色跟随系统并可手动切换，布局适配手机与桌面。
 
 ## MCP
 
@@ -76,7 +81,7 @@ CLI 已内嵌在 app 中：打开 `http://PHONE_IP:8080/cli`（有路径前缀�
 
 | 工具 | 用途 |
 | --- | --- |
-| `get_snapshot` | 拍照，把 JPEG 图片内容返回给 Agent |
+| `get_photo` | 拍照，把 JPEG 图片内容返回给 Agent |
 | `get_status` | 读取相机与设备状态 |
 | `set_camera_facing` | 切换前后镜头 |
 | `set_camera_config` | 修改画面配置，两版参数不同 |
@@ -105,7 +110,7 @@ Legacy 客户端应先协商支持的 MCP 修订，再列出工具。按返回�
 | 配置项 | 值 |
 | --- | --- |
 | MJPEG URL | `http://PHONE_IP:8080/video.mjpeg` |
-| 静态图片 URL | `http://PHONE_IP:8080/snapshot.jpg` |
+| 静态图片 URL | `http://PHONE_IP:8080/photo.jpg` |
 | 用户名 / 密码 | 应用中设置的 HTTP 凭据，未开启鉴权时留空 |
 
 配置过路径前缀时，两条 URL 都要带上。持续观看或频繁刷新缩略图会不断激活相机；希望手机多待机，就尽量按需取图。

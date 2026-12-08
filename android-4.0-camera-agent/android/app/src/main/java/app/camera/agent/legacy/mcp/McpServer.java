@@ -255,7 +255,7 @@ public class McpServer {
 
         r.put("instructions",
                 "Controls an Android phone used as a fixed remote camera. "
-                + "get_snapshot returns a still image from the camera; the camera is "
+                + "get_photo returns a still image from the camera; the camera is "
                 + "off by default and is powered on only for the duration of a call, "
                 + "so the first capture after an idle period takes about a second. "
                 + "get_status reports camera and network state without touching the "
@@ -275,7 +275,7 @@ public class McpServer {
         caps.put("tools", Json.map());
         r.put("capabilities", caps);
         r.put("serverInfo", serverInfo());
-        r.put("instructions", "Android remote camera agent. Use get_snapshot to capture "
+        r.put("instructions", "Android remote camera agent. Use get_photo to capture "
                 + "a still image, get_status for camera state.");
         return r;
     }
@@ -290,9 +290,9 @@ public class McpServer {
     private Map<String, Object> toolsListResult() {
         List<Object> tools = Json.list();
 
-        // get_snapshot
+        // get_photo
         Map<String, Object> snap = Json.map();
-        snap.put("name", "get_snapshot");
+        snap.put("name", "get_photo");
         snap.put("title", "Capture camera image");
         snap.put("description",
                 "Capture a still image from the phone's camera and return it as an image. "
@@ -418,7 +418,7 @@ public class McpServer {
         }
         Map<String, Object> args = Json.obj(params, "arguments");
 
-        if ("get_snapshot".equals(name)) {
+        if ("get_photo".equals(name)) {
             return callSnapshot(args);
         }
         if ("get_status".equals(name)) {

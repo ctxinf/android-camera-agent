@@ -194,7 +194,9 @@ class MqttManager(
                 put("ip", ip)
                 put("http_port", port)
                 put("camera_enabled", config.enabled)
-                put("snapshot_url", "http://$ip:$port${settingsRepository.httpPathPrefix}/snapshot.jpg")
+                put("photo_url", "http://$ip:$port${settingsRepository.httpPathPrefix}/photo.jpg")
+                // Kept for existing attribute consumers; same value as photo_url.
+                put("snapshot_url", "http://$ip:$port${settingsRepository.httpPathPrefix}/photo.jpg")
                 put("stream_url", "http://$ip:$port${settingsRepository.httpPathPrefix}/video.mjpeg")
             }.toString()
 

@@ -141,4 +141,6 @@
     <string name="language_follow_system">Ikut sistem</string>
     <string name="ui_cli_download">Muat turun CLI</string>
     <string name="ui_cli_download_description">Muat turun klien baris perintah camera-agent (Linux/macOS/Windows) terus dari peranti ini dan kawal kamera dari terminal atau skrip.</string>
+    <string name="ui_web_panel">Panel web</string>
+    <string name="ui_web_panel_description">Pratonton pelayar dengan kawalan kamera sementara (arah, resolusi, fps, kualiti, putaran). Halaman dibuka tanpa log masuk; ia menyemak API status dan log masuk dengan Basic Auth apabila peranti memerlukannya.</string>
 </resources>

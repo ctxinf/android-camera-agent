@@ -141,4 +141,6 @@
     <string name="language_follow_system">Systeem volgen</string>
     <string name="ui_cli_download">CLI-download</string>
     <string name="ui_cli_download_description">Download de camera-agent opdrachtregelclient (Linux/macOS/Windows) rechtstreeks vanaf dit apparaat en bedien de camera vanuit een terminal of script.</string>
+    <string name="ui_web_panel">Webpaneel</string>
+    <string name="ui_web_panel_description">Browservoorbeeld met tijdelijke camerabediening (richting, resolutie, fps, kwaliteit, rotatie). De pagina opent zonder in te loggen; ze controleert de status-API en logt in met Basic Auth als het apparaat dat vereist.</string>
 </resources>

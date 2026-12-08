@@ -141,4 +141,6 @@
     <string name="language_follow_system">Seguir el sistema</string>
     <string name="ui_cli_download">Descarga de CLI</string>
     <string name="ui_cli_download_description">Descarga el cliente de línea de comandos camera-agent (Linux/macOS/Windows) directamente desde este dispositivo y controla la cámara desde una terminal o un script.</string>
+    <string name="ui_web_panel">Panel web</string>
+    <string name="ui_web_panel_description">Vista previa en el navegador con controles temporales de cámara (dirección, resolución, fps, calidad, rotación). La página se abre sin iniciar sesión; comprueba la API de estado e inicia sesión con Basic Auth cuando el dispositivo lo requiere.</string>
 </resources>

@@ -25,4 +25,8 @@ for app in ['app.camera.agent', 'app.camera.agent.legacy']:
     assert f'CurrentVersionCode: {code}\n' in metadata
     for locale in ['en-US', 'zh-CN']:
         assert (ROOT / 'fastlane/metadata/android' / locale / 'changelogs' / f'{code}.txt').is_file()
+panel = (ROOT / 'panel/panel.html').read_bytes()
+for asset in ['android-8.0-camera-agent/app/src/main/assets/panel.html',
+              'android-4.0-camera-agent/android/app/src/main/assets/panel.html']:
+    assert (ROOT / asset).read_bytes() == panel, f'{asset} differs from panel/panel.html; copy the master over it'
 print(f'Version {version}, code {code}, release ref {tag}: consistent')

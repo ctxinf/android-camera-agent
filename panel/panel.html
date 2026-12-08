@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1a73e8">
+<title>Camera Agent Panel</title>
+<style>
+:root{
+  --bg:#f8f9fa; --surface:#ffffff; --surface2:#f1f3f4; --surface3:#e8eaed;
+  --text:#202124; --muted:#5f6368; --border:#dadce0;
+  --primary:#1a73e8; --primary-hover:#1765cc; --on-primary:#ffffff;
+  --primary-soft:#e8f0fe; --ok:#188038; --err:#d93025; --warn:#e37400;
+  --shadow:0 1px 2px rgba(60,64,67,.3),0 1px 3px 1px rgba(60,64,67,.15);
+  --radius:16px;
+}
+html[data-theme="dark"]{
+  --bg:#202124; --surface:#2d2e30; --surface2:#3c4043; --surface3:#4a4d50;
+  --text:#e8eaed; --muted:#9aa0a6; --border:#5f6368;
+  --primary:#8ab4f8; --primary-hover:#aecbfa; --on-primary:#202124;
+  --primary-soft:#3c4a63; --ok:#81c995; --err:#f28b82; --warn:#fdd663;
+  --shadow:0 1px 2px rgba(0,0,0,.5),0 1px 3px 1px rgba(0,0,0,.3);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--text);
+  font-family:"Google Sans",Roboto,system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased; min-height:100dvh;
+}
+.topbar{
+  position:sticky; top:0; z-index:20; background:var(--surface);
+  border-bottom:1px solid var(--border);
+  display:flex; align-items:center; gap:10px; padding:10px 16px;
+}
+.logo{width:32px;height:32px;border-radius:50%;background:var(--primary);display:flex;align-items:center;justify-content:center;flex:none}
+.logo svg{width:19px;height:19px;fill:var(--on-primary)}
+.brand{font-size:19px;font-weight:500;letter-spacing:.1px}
+.brand small{display:block;font-size:11px;color:var(--muted);font-weight:400}
+.spacer{flex:1}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:5px 10px;border-radius:999px;background:var(--surface2);color:var(--muted);white-space:nowrap}
+.pill .dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.pill.ok{color:var(--ok)} .pill.ok .dot{background:var(--ok)}
+.pill.err{color:var(--err)} .pill.err .dot{background:var(--err)}
+.iconbtn{
+  appearance:none;border:1px solid var(--border);background:var(--surface);color:var(--text);
+  height:38px;min-width:38px;padding:0 10px;border-radius:999px;cursor:pointer;font-size:13px;
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+}
+.iconbtn:hover{background:var(--surface2)}
+main{max-width:1120px;margin:0 auto;padding:16px;display:grid;gap:16px}
+@media(min-width:920px){ main{grid-template-columns:1.6fr 1fr;align-items:start} .col{display:grid;gap:16px} }
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px}
+.card h2{margin:0 0 4px;font-size:16px;font-weight:500}
+.card .sub{margin:0 0 12px;font-size:13px;color:var(--muted);line-height:1.5}
+.preview-wrap{position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:16/9}
+canvas#view{width:100%;height:100%;display:block;object-fit:contain;background:#000}
+.badge{position:absolute;top:10px;left:10px;display:flex;gap:8px}
+.badge span{font-size:11px;font-weight:600;letter-spacing:.6px;padding:4px 8px;border-radius:6px;background:rgba(0,0,0,.55);color:#fff}
+.badge .live{background:#d93025}
+.badge .rec{background:#d93025;animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.45}}
+.overlay-msg{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:20px;color:#e8eaed;background:rgba(0,0,0,.55);font-size:14px;line-height:1.6}
+.overlay-msg.show{display:flex}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.btn{
+  appearance:none;border:1px solid var(--border);background:var(--surface);color:var(--primary);
+  padding:10px 18px;border-radius:999px;font-size:14px;font-weight:500;cursor:pointer;
+  display:inline-flex;align-items:center;gap:8px;min-height:44px;
+}
+.btn:hover{background:var(--primary-soft)}
+.btn.primary{background:var(--primary);color:var(--on-primary);border-color:transparent}
+.btn.primary:hover{background:var(--primary-hover)}
+.btn.recording{background:var(--err);color:#fff;border-color:transparent}
+.btn:disabled{opacity:.5;cursor:default}
+.btn svg{width:18px;height:18px;fill:currentColor}
+.field{margin:14px 0}
+.field label{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:8px}
+.field label output{color:var(--text);font-weight:500;font-variant-numeric:tabular-nums}
+.seg{display:flex;background:var(--surface2);border-radius:999px;padding:3px;gap:3px}
+.seg button{flex:1;appearance:none;border:0;background:transparent;color:var(--muted);padding:9px 6px;border-radius:999px;font-size:13px;cursor:pointer;min-height:40px}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--primary);box-shadow:var(--shadow);font-weight:600}
+input[type=range]{width:100%;accent-color:var(--primary);height:36px}
+select,input[type=text],input[type=password],input[type=number]{
+  width:100%;padding:11px 12px;border:1px solid var(--border);border-radius:10px;
+  background:var(--surface);color:var(--text);font-size:15px;min-height:46px;
+}
+select:focus,input:focus{outline:2px solid var(--primary);outline-offset:1px;border-color:transparent}
+.row{display:flex;gap:10px}.row>*{flex:1}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13px}
+.kv dt{color:var(--muted)} .kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;word-break:break-all}
+.notice{font-size:12.5px;color:var(--muted);background:var(--surface2);border-radius:10px;padding:10px 12px;line-height:1.55}
+.errbox{display:none;font-size:13px;color:var(--err);background:color-mix(in srgb,var(--err) 10%,transparent);border-radius:10px;padding:10px 12px;line-height:1.5}
+.errbox.show{display:block}
+#photoCard img{max-width:100%;border-radius:10px;display:block}
+.hidden{display:none!important}
+.login-wrap{min-height:calc(100dvh - 57px);display:flex;align-items:center;justify-content:center;padding:16px}
+.login-card{width:100%;max-width:400px}
+.login-card .field label{display:block}
+.toast{
+  position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;
+  background:#202124;color:#e8eaed;padding:12px 18px;border-radius:10px;font-size:14px;box-shadow:var(--shadow);
+  transition:.25s;max-width:calc(100vw - 32px);text-align:center;z-index:50;
+}
+html[data-theme="dark"] .toast{background:#e8eaed;color:#202124}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+footer{max-width:1120px;margin:0 auto;padding:0 16px 24px;font-size:12px;color:var(--muted);text-align:center}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM9 2 7.2 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3.2L15 2H9zm3 15.5a5.5 5.5 0 1 1 0-11 5.5 5.5 0 0 1 0 11z"/></svg></div>
+  <div class="brand">Camera Agent<small data-i18n="panel">Web panel</small></div>
+  <div class="spacer"></div>
+  <span class="pill" id="connPill"><span class="dot"></span><span id="connText">…</span></span>
+  <button class="iconbtn" id="langBtn" type="button" title="Language">EN</button>
+  <button class="iconbtn" id="themeBtn" type="button" title="Theme">◐</button>
+  <button class="iconbtn hidden" id="logoutBtn" type="button" data-i18n="logout">Sign out</button>
+</header>
+
+<section id="loginView" class="login-wrap hidden">
+  <div class="card login-card">
+    <h2 data-i18n="signin">Sign in</h2>
+    <p class="sub" data-i18n="signinSub">This device requires authentication. Enter the username and password set in the app.</p>
+    <form id="loginForm">
+      <div class="field"><label for="loginUser" data-i18n="username">Username</label>
+        <input id="loginUser" type="text" autocomplete="username" required></div>
+      <div class="field"><label for="loginPass" data-i18n="password">Password</label>
+        <input id="loginPass" type="password" autocomplete="current-password" required></div>
+      <div class="errbox" id="loginErr"></div>
+      <div class="actions"><button class="btn primary" type="submit" style="flex:1;justify-content:center" data-i18n="signinBtn">Sign in</button></div>
+    </form>
+  </div>
+</section>
+
+<main id="mainView" class="hidden">
+  <div class="col">
+    <section class="card">
+      <h2 data-i18n="preview">Preview</h2>
+      <p class="sub" data-i18n="previewSub">Live MJPEG preview. Controls on this page are temporary: they apply to this preview and captures only, never to the stored device configuration.</p>
+      <div class="preview-wrap">
+        <canvas id="view" width="1280" height="720"></canvas>
+        <div class="badge"><span class="live hidden" id="liveBadge">LIVE</span><span class="rec hidden" id="recBadge">● REC</span><span id="fpsBadge" class="hidden"></span></div>
+        <div class="overlay-msg" id="overlayMsg"></div>
+      </div>
+      <div class="errbox" id="streamErr" style="margin-top:12px"></div>
+      <div class="actions">
+        <button class="btn" id="playBtn" type="button"></button>
+        <button class="btn primary" id="photoBtn" type="button">
+          <svg viewBox="0 0 24 24"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM9 2 7.2 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3.2L15 2H9zm3 15.5a5.5 5.5 0 1 1 0-11 5.5 5.5 0 0 1 0 11z"/></svg>
+          <span data-i18n="photo">Photo</span></button>
+        <button class="btn" id="recBtn" type="button">
+          <svg viewBox="0 0 24 24"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z"/></svg>
+          <span id="recLabel" data-i18n="record">Record</span></button>
+      </div>
+    </section>
+
+    <section class="card hidden" id="photoCard">
+      <h2 data-i18n="lastPhoto">Last photo</h2>
+      <p class="sub" id="photoMeta"></p>
+      <img id="photoImg" alt="">
+      <div class="actions">
+        <a class="btn primary" id="photoDownload" href="#" download="photo.jpg" data-i18n="download">Download</a>
+        <a class="btn" id="photoOpen" href="#" target="_blank" rel="noopener" data-i18n="openFull">Open full size</a>
+      </div>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card">
+      <h2 data-i18n="tempControls">Temporary controls</h2>
+      <p class="sub" data-i18n="tempSub">Applied to the preview stream and photo captures from this page.</p>
+      <div class="field">
+        <label><span data-i18n="facing">Camera</span></label>
+        <div class="seg" id="facingSeg" role="group">
+          <button type="button" data-v="back" data-i18n="back">Back</button>
+          <button type="button" data-v="front" data-i18n="front">Front</button>
+          <button type="button" data-v="external" data-i18n="external">External</button>
+        </div>
+      </div>
+      <div class="field">
+        <label><span data-i18n="resolution">Resolution</span></label>
+        <select id="resSel">
+          <option value="" data-i18n="deviceDefault">Device default</option>
+          <option value="1920x1080">1920 × 1080</option>
+          <option value="1280x720">1280 × 720</option>
+          <option value="960x540">960 × 540</option>
+          <option value="640x480">640 × 480</option>
+          <option value="custom" data-i18n="custom">Custom…</option>
+        </select>
+        <div class="row hidden" id="resCustom" style="margin-top:10px">
+          <input type="number" id="resW" min="16" max="16384" placeholder="W">
+          <input type="number" id="resH" min="16" max="16384" placeholder="H">
+        </div>
+      </div>
+      <div class="field">
+        <label><span data-i18n="fps">Frame rate</span><output id="fpsOut"></output></label>
+        <input type="range" id="fpsRange" min="1" max="60" step="1">
+      </div>
+      <div class="field">
+        <label><span data-i18n="quality">JPEG quality</span><output id="qualityOut"></output></label>
+        <input type="range" id="qualityRange" min="10" max="100" step="1">
+      </div>
+      <div class="field">
+        <label><span data-i18n="rotation">Rotation</span><output id="rotationOut"></output></label>
+        <div class="seg" id="rotSeg" role="group">
+          <button type="button" data-v="0">0°</button>
+          <button type="button" data-v="90">90°</button>
+          <button type="button" data-v="180">180°</button>
+          <button type="button" data-v="270">270°</button>
+        </div>
+        <input type="range" id="rotationRange" min="-360" max="360" step="1" style="margin-top:6px">
+      </div>
+      <div class="actions">
+        <button class="btn" id="resetBtn" type="button" data-i18n="resetTemp">Reset to device defaults</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 data-i18n="device">Device</h2>
+      <p class="sub" data-i18n="deviceSub">Stored configuration and live status from the device APIs.</p>
+      <dl class="kv" id="deviceKv"></dl>
+      <div class="notice" id="deviceNote" style="margin-top:12px"></div>
+    </section>
+  </div>
+</main>
+<footer>Camera Agent · <span data-i18n="footerNote">Temporary controls never change the stored device configuration.</span></footer>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const I18N = {
+  en:{panel:"Web panel",logout:"Sign out",signin:"Sign in",signinSub:"This device requires authentication. Enter the username and password set in the app.",username:"Username",password:"Password",signinBtn:"Sign in",preview:"Preview",previewSub:"Live MJPEG preview. Controls on this page are temporary: they apply to this preview and captures only, never to the stored device configuration.",photo:"Photo",record:"Record",stop:"Stop",play:"Play",pause:"Pause",lastPhoto:"Last photo",download:"Download",openFull:"Open full size",tempControls:"Temporary controls",tempSub:"Applied to the preview stream and photo captures from this page.",facing:"Camera",back:"Back",front:"Front",external:"External",resolution:"Resolution",deviceDefault:"Device default",custom:"Custom…",fps:"Frame rate",quality:"JPEG quality",rotation:"Rotation",resetTemp:"Reset to device defaults",device:"Device",deviceSub:"Stored configuration and live status from the device APIs.",footerNote:"Temporary controls never change the stored device configuration.",connecting:"Connecting…",online:"Online",offline:"Offline",authNeeded:"Authentication required",badCreds:"Sign-in failed. Check the username and password.",streamStopped:"Preview stopped.",cameraUnavailable:"Camera unavailable",retry:"Retry",photoSaved:"Photo captured",photoFailed:"Photo failed",recSaved:"Recording saved",recUnsupported:"Recording is not supported in this browser.",defaultLabel:"default",state:"Camera state",storedFacing:"Stored camera",storedSize:"Stored size",storedFps:"Stored fps",storedQuality:"Stored quality",storedRotation:"Stored rotation",streams:"Active streams",sdk:"Android SDK",enabled:"Camera enabled",yes:"Yes",no:"No",noteTemp:"Preview and captures use the temporary controls. The stored values above stay unchanged.",extHint:"External cameras need the Android 8.0+ app."},
+  zh:{panel:"Web 面板",logout:"退出登录",signin:"登录",signinSub:"此设备需要鉴权。请输入在 app 中设置的用户名和密码。",username:"用户名",password:"密码",signinBtn:"登录",preview:"预览",previewSub:"MJPEG 实时预览。本页的控制都是临时的：只对本次预览和拍摄生效，不会改设备保存的配置。",photo:"拍照",record:"录制",stop:"停止",play:"播放",pause:"暂停",lastPhoto:"最近照片",download:"下载",openFull:"查看原图",tempControls:"临时控制",tempSub:"应用于本页的预览流和拍照。",facing:"镜头",back:"后置",front:"前置",external:"外置",resolution:"分辨率",deviceDefault:"设备默认",custom:"自定义…",fps:"帧率",quality:"JPEG 质量",rotation:"旋转",resetTemp:"恢复设备默认",device:"设备",deviceSub:"来自设备 API 的保存配置与实时状态。",footerNote:"临时控制不会改设备保存的配置。",connecting:"连接中…",online:"在线",offline:"离线",authNeeded:"需要登录",badCreds:"登录失败，请检查用户名和密码。",streamStopped:"预览已停止。",cameraUnavailable:"相机不可用",retry:"重试",photoSaved:"拍照完成",photoFailed:"拍照失败",recSaved:"录制已保存",recUnsupported:"此浏览器不支持录制。",defaultLabel:"默认",state:"相机状态",storedFacing:"保存镜头",storedSize:"保存分辨率",storedFps:"保存帧率",storedQuality:"保存质量",storedRotation:"保存旋转",streams:"活动流",sdk:"Android SDK",enabled:"相机启用",yes:"是",no:"否",noteTemp:"预览和拍摄使用临时控制，上面的保存值不会被改动。",extHint:"外置相机需要 Android 8.0+ 版 app。"}
+};
+let lang = localStorage.getItem("ca_lang") || ((navigator.language||"en").toLowerCase().startsWith("zh") ? "zh" : "en");
+const t = k => (I18N[lang] && I18N[lang][k]) || I18N.en[k] || k;
+function applyLang(){
+  document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+  document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
+  $("#langBtn").textContent = lang === "zh" ? "EN" : "中文";
+  updatePlayBtn(); updateOutputs(); renderDevice();
+}
+$("#langBtn").addEventListener("click", () => { lang = lang === "zh" ? "en" : "zh"; localStorage.setItem("ca_lang", lang); applyLang(); });
+
+// Theme: auto / light / dark
+let theme = localStorage.getItem("ca_theme") || "auto";
+function applyTheme(){
+  const dark = theme === "dark" || (theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  document.querySelector('meta[name="theme-color"]').content = dark ? "#202124" : "#1a73e8";
+  $("#themeBtn").textContent = theme === "auto" ? "◐" : (theme === "dark" ? "☾" : "☀");
+}
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+$("#themeBtn").addEventListener("click", () => {
+  theme = theme === "auto" ? "light" : theme === "light" ? "dark" : "auto";
+  localStorage.setItem("ca_theme", theme); applyTheme();
+});
+
+// Auth: probe /api/status; Basic credentials live in sessionStorage only.
+let auth = sessionStorage.getItem("ca_auth") || "";
+let noAuth = false;
+function api(path, opts = {}){
+  const headers = Object.assign({}, opts.headers || {});
+  if (auth) headers["Authorization"] = "Basic " + auth;
+  return fetch(path, Object.assign({}, opts, {headers, cache:"no-store"}));
+}
+async function probe(withAuth){
+  try {
+    const r = await api("api/status");
+    return r.status;
+  } catch(e){ return 0; }
+}
+function showLogin(msg){
+  $("#mainView").classList.add("hidden");
+  $("#loginView").classList.remove("hidden");
+  $("#logoutBtn").classList.add("hidden");
+  if (location.hash !== "#login") history.replaceState(null, "", "#login");
+  const err = $("#loginErr");
+  if (msg){ err.textContent = msg; err.classList.add("show"); } else err.classList.remove("show");
+  stopStream();
+}
+function showMain(){
+  $("#loginView").classList.add("hidden");
+  $("#mainView").classList.remove("hidden");
+  $("#logoutBtn").classList.toggle("hidden", noAuth);
+  if (location.hash === "#login") history.replaceState(null, "", "#");
+  startStream(); pollStatus();
+}
+async function enter(){
+  setConn("connecting");
+  let code = await probe();
+  if (code === 200){ noAuth = !auth; showMain(); return; }
+  if (code === 401){ auth = ""; sessionStorage.removeItem("ca_auth"); showLogin(); setConn("auth"); return; }
+  setConn("offline");
+  showLogin(t("offline"));
+}
+$("#loginForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const u = $("#loginUser").value, p = $("#loginPass").value;
+  auth = btoa(unescape(encodeURIComponent(u + ":" + p)));
+  const code = await probe();
+  if (code === 200){ sessionStorage.setItem("ca_auth", auth); noAuth = false; showMain(); }
+  else { auth = ""; showLogin(t("badCreds")); }
+});
+$("#logoutBtn").addEventListener("click", () => {
+  auth = ""; sessionStorage.removeItem("ca_auth"); showLogin(); setConn("auth");
+});
+function setConn(state){
+  const pill = $("#connPill"), txt = $("#connText");
+  pill.className = "pill" + (state === "online" ? " ok" : state === "offline" ? " err" : "");
+  txt.textContent = state === "online" ? t("online") : state === "offline" ? t("offline") : state === "auth" ? t("authNeeded") : t("connecting");
+}
+
+// Temporary controls
+const temp = {facing:"back", width:"", height:"", fps:"", quality:"", rotation:""};
+let deviceCfg = null, deviceStatus = null;
+function segWire(id, key, isNum){
+  const seg = $(id);
+  seg.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+    seg.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+    temp[key] = b.dataset.v;
+    if (key === "rotation") $("#rotationRange").value = b.dataset.v;
+    updateOutputs(); restartStreamSoon();
+  }));
+  const first = seg.querySelector("button");
+  if (first) first.setAttribute("aria-pressed", "true");
+}
+segWire("#facingSeg", "facing");
+segWire("#rotSeg", "rotation");
+$("#resSel").addEventListener("change", e => {
+  const v = e.target.value;
+  $("#resCustom").classList.toggle("hidden", v !== "custom");
+  if (v === ""){ temp.width = ""; temp.height = ""; }
+  else if (v === "custom"){ temp.width = $("#resW").value; temp.height = $("#resH").value; }
+  else { const [w,h] = v.split("x"); temp.width = w; temp.height = h; }
+  restartStreamSoon();
+});
+["resW","resH"].forEach(id => $("#"+id).addEventListener("input", () => {
+  temp.width = $("#resW").value; temp.height = $("#resH").value; restartStreamSoon();
+}));
+function sliderWire(id, key, outId, suffix){
+  const el = $(id);
+  el.addEventListener("input", () => { temp[key] = el.value; updateOutputs(); restartStreamSoon(); });
+}
+sliderWire("#fpsRange", "fps", "#fpsOut");
+sliderWire("#qualityRange", "quality", "#qualityOut");
+$("#rotationRange").addEventListener("input", e => {
+  temp.rotation = e.target.value;
+  document.querySelectorAll("#rotSeg button").forEach(x => x.setAttribute("aria-pressed", x.dataset.v === e.target.value ? "true" : "false"));
+  updateOutputs(); restartStreamSoon();
+});
+function updateOutputs(){
+  const dflt = k => deviceCfg ? String(deviceCfg[k]) : "";
+  $("#fpsOut").textContent = temp.fps ? temp.fps + " fps" : (deviceCfg ? dflt("targetFps") + " fps (" + t("defaultLabel") + ")" : "");
+  $("#qualityOut").textContent = temp.quality || (deviceCfg ? dflt("jpegQuality") + " (" + t("defaultLabel") + ")" : "");
+  $("#rotationOut").textContent = (temp.rotation !== "" ? temp.rotation : (deviceCfg ? dflt("rotationOffset") : "0")) + "°";
+  if (!temp.fps && deviceCfg) $("#fpsRange").value = deviceCfg.targetFps;
+  if (!temp.quality && deviceCfg) $("#qualityRange").value = deviceCfg.jpegQuality;
+  if (temp.rotation === "" && deviceCfg) $("#rotationRange").value = deviceCfg.rotationOffset;
+}
+$("#resetBtn").addEventListener("click", () => {
+  temp.facing = "back"; temp.width = ""; temp.height = ""; temp.fps = ""; temp.quality = ""; temp.rotation = "";
+  $("#resSel").value = ""; $("#resCustom").classList.add("hidden");
+  document.querySelectorAll("#facingSeg button").forEach(x => x.setAttribute("aria-pressed", x.dataset.v === "back" ? "true" : "false"));
+  document.querySelectorAll("#rotSeg button").forEach(x => x.setAttribute("aria-pressed", x.dataset.v === "0" ? "true" : "false"));
+  updateOutputs(); restartStreamSoon();
+});
+function tempQuery(){
+  const p = new URLSearchParams();
+  if (temp.facing) p.set("facing", temp.facing);
+  if (temp.width) p.set("targetWidth", temp.width);
+  if (temp.height) p.set("targetHeight", temp.height);
+  if (temp.fps) p.set("targetFps", temp.fps);
+  if (temp.quality) p.set("jpegQuality", temp.quality);
+  if (temp.rotation !== "") p.set("rotationOffset", temp.rotation);
+  const s = p.toString();
+  return s ? "?" + s : "";
+}
+
+// MJPEG preview via fetch + JPEG frame scan, drawn to canvas.
+let streamAbort = null, streaming = false, restartTimer = null;
+let frameTimes = [];
+function restartStreamSoon(){
+  if (!streaming) return;
+  clearTimeout(restartTimer);
+  restartTimer = setTimeout(() => { stopStream(); startStream(); }, 350);
+}
+function setOverlay(msg){
+  const o = $("#overlayMsg");
+  if (msg){ o.textContent = msg; o.classList.add("show"); } else o.classList.remove("show");
+}
+function setStreamErr(msg){
+  const e = $("#streamErr");
+  if (msg){ e.textContent = msg; e.classList.add("show"); } else e.classList.remove("show");
+}
+async function startStream(){
+  if (streaming) return;
+  streaming = true; updatePlayBtn();
+  streamAbort = new AbortController();
+  setStreamErr(""); setOverlay("");
+  try {
+    const resp = await api("video.mjpeg" + tempQuery(), {signal: streamAbort.signal});
+    if (resp.status === 401){ streaming = false; auth = ""; sessionStorage.removeItem("ca_auth"); showLogin(); return; }
+    if (!resp.ok){
+      const body = await resp.text().catch(() => "");
+      throw new Error("HTTP " + resp.status + (body ? " · " + body.slice(0, 160) : ""));
+    }
+    $("#liveBadge").classList.remove("hidden");
+    const reader = resp.body.getReader();
+    let buf = new Uint8Array(0);
+    const canvas = $("#view"), ctx = canvas.getContext("2d");
+    while (streaming){
+      const {done, value} = await reader.read();
+      if (done) break;
+      const merged = new Uint8Array(buf.length + value.length);
+      merged.set(buf); merged.set(value, buf.length); buf = merged;
+      let start = -1;
+      for (let i = 0; i + 1 < buf.length; i++){
+        if (buf[i] === 0xFF && buf[i+1] === 0xD8){ start = i; break; }
+      }
+      if (start < 0){ if (buf.length > 1e6) buf = buf.slice(-2); continue; }
+      if (start > 0) buf = buf.slice(start);
+      let end = -1;
+      for (let i = 2; i + 1 < buf.length; i++){
+        if (buf[i] === 0xFF && buf[i+1] === 0xD9){ end = i + 2; break; }
+      }
+      if (end < 0) continue;
+      const frame = buf.slice(0, end); buf = buf.slice(end);
+      try {
+        const bmp = await createImageBitmap(new Blob([frame], {type:"image/jpeg"}));
+        if (canvas.width !== bmp.width || canvas.height !== bmp.height){ canvas.width = bmp.width; canvas.height = bmp.height; }
+        ctx.drawImage(bmp, 0, 0); bmp.close();
+        const now = performance.now();
+        frameTimes.push(now);
+        frameTimes = frameTimes.filter(x => now - x < 1000);
+        const fb = $("#fpsBadge");
+        fb.textContent = frameTimes.length + " fps"; fb.classList.remove("hidden");
+      } catch(e){ /* partial frame: keep scanning */ }
+    }
+  } catch(e){
+    if (streaming && e.name !== "AbortError"){
+      setStreamErr(t("cameraUnavailable") + " · " + e.message);
+      setOverlay(t("cameraUnavailable"));
+    }
+  } finally {
+    streaming = false;
+    $("#liveBadge").classList.add("hidden");
+    $("#fpsBadge").classList.add("hidden");
+    updatePlayBtn();
+  }
+}
+function stopStream(){
+  streaming = false;
+  if (streamAbort) streamAbort.abort();
+  updatePlayBtn();
+}
+function updatePlayBtn(){
+  $("#playBtn").innerHTML = streaming
+    ? '<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg><span>' + t("pause") + "</span>"
+    : '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span>' + t("play") + "</span>";
+}
+$("#playBtn").addEventListener("click", () => { streaming ? stopStream() : startStream(); });
+
+// Photo capture
+let photoUrl = null;
+$("#photoBtn").addEventListener("click", async () => {
+  const btn = $("#photoBtn"); btn.disabled = true;
+  try {
+    const resp = await api("photo.jpg" + tempQuery());
+    if (resp.status === 401){ auth = ""; sessionStorage.removeItem("ca_auth"); showLogin(); return; }
+    if (!resp.ok) throw new Error("HTTP " + resp.status + " · " + (await resp.text().catch(() => "")).slice(0, 160));
+    const blob = await resp.blob();
+    if (photoUrl) URL.revokeObjectURL(photoUrl);
+    photoUrl = URL.createObjectURL(blob);
+    $("#photoImg").src = photoUrl;
+    const ts = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
+    const dl = $("#photoDownload"); dl.href = photoUrl; dl.download = "photo-" + ts + ".jpg";
+    $("#photoOpen").href = photoUrl;
+    $("#photoMeta").textContent = Math.round(blob.size / 1024) + " KB · " + new Date().toLocaleTimeString();
+    $("#photoCard").classList.remove("hidden");
+    toast(t("photoSaved"));
+  } catch(e){ toast(t("photoFailed") + ": " + e.message); }
+  finally { btn.disabled = false; }
+});
+
+// Recording via canvas.captureStream + MediaRecorder
+let recorder = null, recChunks = [], recStart = 0, recTimer = null;
+$("#recBtn").addEventListener("click", () => {
+  if (recorder && recorder.state === "recording"){ recorder.stop(); return; }
+  const canvas = $("#view");
+  if (!canvas.captureStream || typeof MediaRecorder === "undefined"){ toast(t("recUnsupported")); return; }
+  if (!streaming) startStream();
+  const mime = ["video/webm;codecs=vp9", "video/webm", "video/mp4"].find(m => MediaRecorder.isTypeSupported(m));
+  recorder = new MediaRecorder(canvas.captureStream(30), mime ? {mimeType: mime} : undefined);
+  recChunks = [];
+  recorder.ondataavailable = e => { if (e.data.size) recChunks.push(e.data); };
+  recorder.onstop = () => {
+    clearInterval(recTimer);
+    $("#recBadge").classList.add("hidden");
+    $("#recBtn").classList.remove("recording");
+    $("#recLabel").textContent = t("record");
+    const type = recorder.mimeType || "video/webm";
+    const blob = new Blob(recChunks, {type});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "video-" + new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14) + (type.includes("mp4") ? ".mp4" : ".webm");
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    toast(t("recSaved"));
+  };
+  recorder.start(250);
+  recStart = Date.now();
+  $("#recBadge").classList.remove("hidden");
+  $("#recBtn").classList.add("recording");
+  $("#recLabel").textContent = t("stop");
+  recTimer = setInterval(() => {
+    const s = Math.floor((Date.now() - recStart) / 1000);
+    $("#recBadge").textContent = "● REC " + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  }, 500);
+});
+
+// Status polling + device card
+let pollTimer = null;
+async function pollStatus(){
+  clearTimeout(pollTimer);
+  try {
+    const [rs, rc] = await Promise.all([api("api/status"), api("api/camera")]);
+    if (rs.status === 401){ auth = ""; sessionStorage.removeItem("ca_auth"); showLogin(); setConn("auth"); return; }
+    if (rs.ok){ deviceStatus = await rs.json(); setConn("online"); }
+    if (rc.ok){ deviceCfg = await rc.json(); }
+    renderDevice(); updateOutputs();
+  } catch(e){ setConn("offline"); }
+  pollTimer = setTimeout(pollStatus, 2500);
+}
+function renderDevice(){
+  const kv = $("#deviceKv");
+  if (!kv) return;
+  const rows = [];
+  const add = (k, v) => { if (v !== undefined && v !== null && v !== "") rows.push("<dt>" + k + "</dt><dd>" + v + "</dd>"); };
+  if (deviceStatus){
+    add(t("state"), deviceStatus.cameraState);
+    add(t("enabled"), deviceStatus.cameraEnabled ? t("yes") : t("no"));
+    add(t("streams"), deviceStatus.activeStreams);
+    add(t("sdk"), deviceStatus.androidSdk);
+  }
+  if (deviceCfg){
+    add(t("storedFacing"), deviceCfg.facing);
+    add(t("storedSize"), deviceCfg.targetWidth + " × " + deviceCfg.targetHeight);
+    add(t("storedFps"), deviceCfg.targetFps);
+    add(t("storedQuality"), deviceCfg.jpegQuality);
+    add(t("storedRotation"), deviceCfg.rotationOffset + "°");
+  }
+  kv.innerHTML = rows.join("");
+  $("#deviceNote").textContent = t("noteTemp") + " " + t("extHint");
+}
+let toastTimer = null;
+function toast(msg){
+  const el = $("#toast");
+  el.textContent = msg; el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
+}
+
+applyTheme();
+applyLang();
+enter();
+</script>
+</body>
+</html>

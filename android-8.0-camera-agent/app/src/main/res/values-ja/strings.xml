@@ -143,7 +143,7 @@
     <string name="ui_take_a_single_real_time_snapshot_supports_head_activity_detection">"単一のリアルタイム スナップショットを取得します。カメラを起動せずに HEAD アクティビティ検出をサポートします。ホーム アシスタントで MJPEG IP カメラ統合を使用し、静止画像 URL を入力することをお勧めします。"</string>
     <string name="ui_standard_continuous_mjpeg_video_streaming_supports_browser_and_vl">"標準の連続 MJPEG ビデオ ストリーミング。ブラウザとVLCの再生をサポートします。ホーム アシスタントにアクセスするときは、MJPEG IP カメラ統合を使用し、MJPEG URL を入力することをお勧めします。"</string>
     <string name="ui_query_the_current_camera_running_status_front_and_rear_lenses_res">"現在のカメラの動作ステータス、フロントレンズとリアレンズ、解像度、実際のフレームレート、オンライン接続の数、およびシステムステータスを照会します。"</string>
-    <string name="ui_standard_mcp_agent_protocol_supports_get_snapshot_get_status_set_">"標準の MCP エージェント プロトコル。 get_snapshot、get_status、set_camera_facing、set_camera_enabled などのツールをサポートします。"</string>
+    <string name="ui_standard_mcp_agent_protocol_supports_get_photo_get_status_set_">"標準の MCP エージェント プロトコル。 get_photo、get_status、set_camera_facing、set_camera_enabled などのツールをサポートします。"</string>
     <string name="ui_read_or_dynamically_modify_the_resolution_fps_jpeg_compression_qu">"REST インターフェイスを介して、解像度、FPS、JPEG 圧縮品質、キープアライブ時間、レンズの方向を読み取るか、動的に変更します。"</string>
     <string name="ui_activate_and_warm_up_the_camera2_hardware_for_a_specified_number_">"最初のフレーム キャプチャのコールド スタート遅延を排除するために、指定した秒数 (デフォルトは 5 秒) 前に Camera2 ハードウェアをアクティブにしてウォームアップします。"</string>
     <string name="ui_lightweight_service_health_probe_endpoint_password_free_access_is">"軽量のサービス正常性プローブ エンドポイント。基本認証がオンになっている場合でも、パスワードなしのアクセスは常に公開されます。"</string>

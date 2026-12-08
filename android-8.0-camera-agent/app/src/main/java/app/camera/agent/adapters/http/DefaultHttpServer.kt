@@ -50,6 +50,7 @@ class DefaultHttpServer(
     private val settingsRepository: SettingsRepository,
     private val getHardwareLevel: () -> String? = { null },
     private val cliAssetProvider: (String) -> ByteArray? = { null },
+    private val panelAssetProvider: () -> ByteArray? = { null },
     private val dummyFrameProvider: (() -> ByteArray)? = null,
     private val serverScope: CoroutineScope = CoroutineScope(Dispatchers.IO + Job()),
     private val mcpHandler: McpHandler = McpHandler(
@@ -234,8 +235,10 @@ class DefaultHttpServer(
                 }
             }
 
-            // Enforce Basic Auth if enabled (exempt health endpoint)
-            if (settingsRepository.authEnabled && path != "/health") {
+            // Enforce Basic Auth if enabled (exempt health and the panel
+            // page itself: the panel loads unauthenticated, probes
+            // /api/status, and signs in with Basic Auth from its login view)
+            if (settingsRepository.authEnabled && path != "/health" && path != "/panel.html") {
                 if (!checkAuth(authHeader)) {
                     sendUnauthorized(output)
                     return
@@ -247,10 +250,18 @@ class DefaultHttpServer(
                     sendJson(output, 200, """{"status":"ok"}""")
                 }
 
-                path == "/snapshot.jpg" || path == "/api/v1/snapshot" -> {
+                path == "/photo.jpg" || path == "/api/v1/photo" -> {
                     val parsed = parseCameraOverride(output, rawQuery)
                     if (parsed.failed) return
-                    handleSnapshot(output, isHead = (method == "HEAD"), override = parsed.override)
+                    handlePhoto(output, isHead = (method == "HEAD"), override = parsed.override)
+                }
+
+                path == "/snapshot.jpg" || path == "/api/v1/snapshot" -> {
+                    sendError(output, 404, "Renamed in v3.0.0: use /photo.jpg")
+                }
+
+                path == "/panel.html" -> {
+                    handlePanel(output, isHead = (method == "HEAD"))
                 }
 
                 path == "/video.mjpeg" || path == "/api/v1/stream.mjpeg" -> {
@@ -354,7 +365,23 @@ class DefaultHttpServer(
         out.flush()
     }
 
-    private fun handleSnapshot(out: OutputStream, isHead: Boolean = false, override: CameraConfigOverride? = null) {
+    private fun handlePanel(out: OutputStream, isHead: Boolean = false) {
+        val bytes = panelAssetProvider()
+        if (bytes == null) {
+            sendError(out, 404, "Panel is not embedded in this build")
+            return
+        }
+        val header = "HTTP/1.1 200 OK\r\n" +
+                "Content-Type: text/html; charset=utf-8\r\n" +
+                "Content-Length: ${bytes.size}\r\n" +
+                "Cache-Control: no-cache, no-store\r\n" +
+                "Connection: close\r\n\r\n"
+        out.write(header.toByteArray(Charsets.US_ASCII))
+        if (!isHead) out.write(bytes)
+        out.flush()
+    }
+
+    private fun handlePhoto(out: OutputStream, isHead: Boolean = false, override: CameraConfigOverride? = null) {
         if (!cameraController.config.value.enabled) {
             val dummyBytes = dummyFrameProvider?.invoke() ?: DummyFrameGenerator.createDummyJpeg()
             val header = "HTTP/1.1 200 OK\r\n" +

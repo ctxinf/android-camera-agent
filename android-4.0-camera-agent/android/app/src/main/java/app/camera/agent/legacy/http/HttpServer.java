@@ -23,7 +23,8 @@ import java.util.concurrent.TimeUnit;
  * would pull minSdk upward.
  *
  * <pre>
- *   GET  /snapshot.jpg   single JPEG
+ *   GET  /photo.jpg      single JPEG
+ *   GET  /panel.html     web panel (loads without sign-in; signs in via Basic Auth)
  *   GET  /video.mjpeg    multipart MJPEG stream
  *   GET  /api/status     JSON device/camera status
  *   POST /mcp            MCP endpoint (Streamable HTTP, revision 2026-07-28)
@@ -237,7 +238,9 @@ public class HttpServer implements Runnable {
                 return;
             }
 
-            if (!authorized(authHeader)) {
+            // The panel page itself loads without sign-in: it probes
+            // /api/status and signs in with Basic Auth from its login view.
+            if (!"/panel.html".equals(path) && !authorized(authHeader)) {
                 sendUnauthorized(out);
                 return;
             }
@@ -270,10 +273,14 @@ public class HttpServer implements Runnable {
                 McpServer.Response r =
                         mcpServer.handle(reqBody, mcpVersion, mcpMethod, mcpName);
                 sendJson(out, r.status, r.body);
-            } else if ("/snapshot.jpg".equals(path)) {
+            } else if ("/photo.jpg".equals(path)) {
                 TempParams tp = parseTempParams(out, rawQuery);
                 if (tp == null) return;
-                serveSnapshot(out, tp);
+                servePhoto(out, tp);
+            } else if ("/snapshot.jpg".equals(path)) {
+                sendError(out, 404, "Renamed in v3.0.0: use /photo.jpg");
+            } else if ("/panel.html".equals(path)) {
+                servePanel(out, "HEAD".equals(method));
             } else if ("/video.mjpeg".equals(path)) {
                 TempParams tp = parseTempParams(out, rawQuery);
                 if (tp == null) return;
@@ -433,6 +440,40 @@ public class HttpServer implements Runnable {
         }
     }
 
+    private void servePanel(OutputStream out, boolean isHead) throws IOException {
+        byte[] bytes = null;
+        try {
+            java.io.InputStream in = assets.open("panel.html");
+            try {
+                java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    baos.write(buf, 0, n);
+                }
+                bytes = baos.toByteArray();
+            } finally {
+                in.close();
+            }
+        } catch (IOException e) {
+            bytes = null;
+        }
+        if (bytes == null) {
+            sendError(out, 404, "Panel is not embedded in this build");
+            return;
+        }
+        StringBuilder h = new StringBuilder();
+        h.append("HTTP/1.1 200 OK\r\n");
+        h.append("Content-Type: text/html; charset=utf-8\r\n");
+        h.append("Content-Length: ").append(bytes.length).append("\r\n");
+        h.append("Cache-Control: no-cache, no-store\r\nConnection: close\r\n\r\n");
+        out.write(h.toString().getBytes("US-ASCII"));
+        if (!isHead) {
+            out.write(bytes);
+        }
+        out.flush();
+    }
+
     private void serveCliIndex(OutputStream out, boolean isHead) throws IOException {
         boolean embedded = readCliAsset("SHA256SUMS.txt") != null;
         StringBuilder body = new StringBuilder();
@@ -505,7 +546,7 @@ public class HttpServer implements Runnable {
         out.flush();
     }
 
-    private void serveSnapshot(OutputStream out, TempParams tp) throws IOException {
+    private void servePhoto(OutputStream out, TempParams tp) throws IOException {
         int quality = tp.quality != null ? tp.quality.intValue() : settings.jpegQuality();
         byte[] jpeg = cameraManager.snapshotJpeg(8000, quality, tp.override);
         if (jpeg == null) {

@@ -141,4 +141,6 @@
     <string name="language_follow_system">اتباع النظام</string>
     <string name="ui_cli_download">تنزيل CLI</string>
     <string name="ui_cli_download_description">نزّل عميل سطر الأوامر camera-agent (Linux/macOS/Windows) مباشرة من هذا الجهاز وتحكم في الكاميرا من الطرفية أو عبر نص برمجي.</string>
+    <string name="ui_web_panel">لوحة الويب</string>
+    <string name="ui_web_panel_description">معاينة في المتصفح مع عناصر تحكم مؤقتة بالكاميرا (الاتجاه، الدقة، fps، الجودة، التدوير). تفتح الصفحة دون تسجيل دخول؛ تتحقق من واجهة الحالة وتسجل الدخول بـ Basic Auth عند الحاجة.</string>
 </resources>

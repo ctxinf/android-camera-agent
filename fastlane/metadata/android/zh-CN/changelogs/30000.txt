@@ -1,0 +1,1 @@
+v3.0.0（不兼容变更）：拍照端点 /snapshot.jpg 改名为 /photo.jpg，旧路径返回带提示的 404，请更新 Home Assistant 静态图片 URL 与脚本；MCP 工具 get_snapshot 改名 get_photo。新增 Web 面板 /panel.html：浏览器预览、拍照、录制与临时相机控制（镜头、分辨率、帧率、质量、旋转），亮/暗色主题、移动端适配；页面无需登录即可打开，设备需要鉴权时在页面内用 Basic Auth 登录。

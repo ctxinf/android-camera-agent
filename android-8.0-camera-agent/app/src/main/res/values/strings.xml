@@ -95,7 +95,7 @@
     <string name="ui_accessible_within_the_same_lan">"Accessible within the same LAN"</string>
     <string name="ui_authentication_enabled">"Authentication enabled"</string>
     <string name="ui_copy_link">"Copy link"</string>
-    <string name="ui_open_snapshot_link">"Open snapshot link"</string>
+    <string name="ui_open_snapshot_link">"Open photo link"</string>
     <string name="ui_open_video_link">"Open video link"</string>
     <string name="ui_click_on_the_interface_to_view_the_description_and_parameters">"Click on the interface to view the description and parameters"</string>
     <string name="ui_background_service_is_enabled">"Background service is enabled"</string>
@@ -140,10 +140,10 @@
     <string name="ui_the_front_camera_is_disabled_in_settings">"The front camera is disabled in settings"</string>
     <string name="ui_the_access_address_has_been_copied_to_the_clipboard">"The access address has been copied to the clipboard"</string>
     <string name="ui_copied">"Copied: %1$s"</string>
-    <string name="ui_take_a_single_real_time_snapshot_supports_head_activity_detection">"Take a single real-time snapshot. Supports HEAD activity detection without waking up the camera. It is recommended to use MJPEG IP Camera integration in Home Assistant and fill in the Still Image URL."</string>
+    <string name="ui_take_a_single_real_time_snapshot_supports_head_activity_detection">"Take a single real-time photo. Supports HEAD activity detection without waking up the camera. It is recommended to use MJPEG IP Camera integration in Home Assistant and fill in the Still Image URL."</string>
     <string name="ui_standard_continuous_mjpeg_video_streaming_supports_browser_and_vl">"Standard continuous MJPEG video streaming. Supports browser and VLC playback. When accessing Home Assistant, it is recommended to use MJPEG IP Camera integration and fill in the MJPEG URL."</string>
     <string name="ui_query_the_current_camera_running_status_front_and_rear_lenses_res">"Query the current camera running status, front and rear lenses, resolution, actual frame rate, number of online connections and system status."</string>
-    <string name="ui_standard_mcp_agent_protocol_supports_get_snapshot_get_status_set_">"Standard MCP agent protocol. Supports get_snapshot, get_status, set_camera_facing, set_camera_enabled and other tools."</string>
+    <string name="ui_standard_mcp_agent_protocol_supports_get_photo_get_status_set_">"Standard MCP agent protocol. Supports get_photo, get_status, set_camera_facing, set_camera_enabled and other tools."</string>
     <string name="ui_read_or_dynamically_modify_the_resolution_fps_jpeg_compression_qu">"Read or dynamically modify the resolution, FPS, JPEG compression quality, keep-alive time and lens direction through the REST interface."</string>
     <string name="ui_activate_and_warm_up_the_camera2_hardware_for_a_specified_number_">"Activate and warm up the Camera2 hardware for a specified number of seconds in advance (default 5s) to eliminate the cold start delay of the first frame capture."</string>
     <string name="ui_lightweight_service_health_probe_endpoint_password_free_access_is">"Lightweight service health probe endpoint. Password-free access is always public even if Basic Auth is turned on."</string>

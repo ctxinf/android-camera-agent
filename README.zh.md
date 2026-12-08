@@ -22,8 +22,10 @@
 ## 能做什么
 
 - **HTTP 访问与控制：**拍照、MJPEG 视频、查看状态、调整相机。
+- **Web 面板：**浏览器预览与临时相机控制（镜头、分辨率、帧率、质量、旋转），地址 `/panel.html`；页面无需登录即可打开，设备需要鉴权时在页面内登录。
 - **内置 MCP server：**让 AI Agent 查看画面、操控相机。
-- **Home Assistant：**通过 **MJPEG IP Camera** 接入视频，通过 **MQTT 自动发现**添加实体和控件。
+- **Home Assistant & MQTT：**通过 **MJPEG IP Camera** 接入视频，通过 **MQTT 自动发现**添加实体和控件。
+- **CLI：**[`camera-agent`](cli/README.md) 命令行客户端，看状态、拍照、录视频、调相机配置，带每客户端拍摄默认值与多设备 profiles；app 内嵌于 `/cli`。
 - **摄像头按需激活：**空闲后释放相机，减少耗电、发热与不必要的拍摄。
 
 安卓原生开发，支持后台、熄屏运行，兼容低至 **Android 4.0** 的旧手机。
@@ -36,7 +38,7 @@
 
 ## 命令行工具
 
-[`camera-agent`](cli/README.md) 是设备 HTTP 接口的跨平台命令行客户端（Zig 实现，见 [`cli/`](cli/)）：用设备 endpoint 登录、看状态、抓快照、切换镜头。与 app 同版同 Release 发布。一行安装后跑 `camera-agent guide` 上手：
+[`camera-agent`](cli/README.md) 是设备 HTTP 接口的跨平台命令行客户端（Zig 实现，见 [`cli/`](cli/)）：用设备 endpoint 登录、看状态、拍照、切换镜头。与 app 同版同 Release 发布。一行安装后跑 `camera-agent guide` 上手：
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ctxinf/android-camera-agent/main/install-cli.sh | sh

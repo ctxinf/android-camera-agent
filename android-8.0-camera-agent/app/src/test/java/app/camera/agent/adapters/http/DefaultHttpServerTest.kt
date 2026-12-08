@@ -138,6 +138,7 @@ class DefaultHttpServerTest {
             frameEncoder = DefaultFrameEncoder(),
             settingsRepository = settingsRepo,
             getHardwareLevel = { "FULL" },
+            panelAssetProvider = { "<html><title>Camera Agent Panel</title></html>".toByteArray(Charsets.UTF_8) },
             serverScope = testScope,
         )
         kotlinx.coroutines.runBlocking {
@@ -346,12 +347,12 @@ class DefaultHttpServerTest {
     }
 
     @Test
-    fun `when service is disabled snapshot returns 200 OK with dummy jpeg and does not open camera`() {
+    fun `when service is disabled photo returns 200 OK with dummy jpeg and does not open camera`() {
         kotlinx.coroutines.runBlocking {
             coordinator.setEnabled(false)
         }
 
-        val url = URL("http://127.0.0.1:$serverPort/snapshot.jpg")
+        val url = URL("http://127.0.0.1:$serverPort/photo.jpg")
         val conn = url.openConnection() as HttpURLConnection
         conn.connectTimeout = 3000
         conn.readTimeout = 3000
@@ -367,12 +368,12 @@ class DefaultHttpServerTest {
     }
 
     @Test
-    fun `when service is disabled api v1 snapshot returns 200 OK with dummy jpeg`() {
+    fun `when service is disabled api v1 photo returns 200 OK with dummy jpeg`() {
         kotlinx.coroutines.runBlocking {
             coordinator.setEnabled(false)
         }
 
-        val url = URL("http://127.0.0.1:$serverPort/api/v1/snapshot")
+        val url = URL("http://127.0.0.1:$serverPort/api/v1/photo")
         val conn = url.openConnection() as HttpURLConnection
         conn.connectTimeout = 3000
         conn.readTimeout = 3000
@@ -488,12 +489,12 @@ class DefaultHttpServerTest {
     }
 
     @Test
-    fun `HA generic camera HEAD request for snapshot returns 200 OK headers without body`() {
+    fun `HA generic camera HEAD request for photo returns 200 OK headers without body`() {
         kotlinx.coroutines.runBlocking {
             coordinator.setEnabled(false)
         }
 
-        val url = URL("http://127.0.0.1:$serverPort/snapshot.jpg")
+        val url = URL("http://127.0.0.1:$serverPort/photo.jpg")
         val conn = url.openConnection() as HttpURLConnection
         conn.connectTimeout = 3000
         conn.readTimeout = 3000
@@ -521,6 +522,31 @@ class DefaultHttpServerTest {
     }
 
     @Test
+    fun `old snapshot path returns 404 with rename hint`() {
+        val conn = URL("http://127.0.0.1:$serverPort/snapshot.jpg").openConnection() as HttpURLConnection
+        conn.connectTimeout = 3000
+        conn.readTimeout = 3000
+        assertEquals(404, conn.responseCode)
+        val body = conn.errorStream.bufferedReader().readText()
+        assertTrue(body.contains("/photo.jpg"))
+    }
+
+    @Test
+    fun `panel page loads without auth while apis stay protected`() {
+        settingsRepo.setAuthEnabled(true)
+        assertEquals(200, requestStatus("/panel.html"))
+        assertEquals(401, requestStatus("/api/status"))
+        assertEquals(401, requestStatus("/photo.jpg"))
+        val basic = "Basic " + java.util.Base64.getEncoder().encodeToString("admin:password".toByteArray())
+        assertEquals(200, requestStatus("/api/status", basic))
+        val conn = URL("http://127.0.0.1:$serverPort/panel.html").openConnection() as HttpURLConnection
+        conn.connectTimeout = 3000
+        conn.readTimeout = 3000
+        assertTrue(conn.contentType.contains("text/html"))
+        assertTrue(conn.inputStream.bufferedReader().readText().contains("Camera Agent Panel"))
+    }
+
+    @Test
     fun `mcp endpoint initialize and tools list returns valid jsonrpc`() {
         val url = URL("http://127.0.0.1:$serverPort/mcp")
 
@@ -545,7 +571,7 @@ class DefaultHttpServerTest {
 
         assertEquals(200, listConn.responseCode)
         val listBody = listConn.inputStream.bufferedReader().readText()
-        assertTrue(listBody.contains("get_snapshot"))
+        assertTrue(listBody.contains("get_photo"))
         assertTrue(listBody.contains("get_status"))
         assertTrue(listBody.contains("set_camera_facing"))
         assertTrue(listBody.contains("set_camera_enabled"))

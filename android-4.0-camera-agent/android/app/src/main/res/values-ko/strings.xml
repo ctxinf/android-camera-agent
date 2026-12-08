@@ -141,4 +141,6 @@
     <string name="language_follow_system">시스템 설정 사용</string>
     <string name="ui_cli_download">CLI 다운로드</string>
     <string name="ui_cli_download_description">이 기기에서 camera-agent 명령줄 클라이언트(Linux/macOS/Windows)를 직접 다운로드해 터미널이나 스크립트에서 카메라를 제어하세요.</string>
+    <string name="ui_web_panel">웹 패널</string>
+    <string name="ui_web_panel_description">임시 카메라 컨트롤(방향, 해상도, fps, 품질, 회전)이 있는 브라우저 미리보기. 페이지 자체는 로그인 없이 열리며, 상태 API를 확인해 장치가 요구하면 Basic Auth로 로그인합니다.</string>
 </resources>
