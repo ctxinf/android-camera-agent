@@ -83,17 +83,53 @@ camera-agent config set --facing front
 | `camera-agent auth status` | Show saved config and test the connection |
 | `camera-agent auth logout` | Delete the saved config |
 | `camera-agent status` | Device status (`GET /api/status`) |
-| `camera-agent snapshot [-o <file>] [-q] [--facing front\|back] [--width <n>] [--height <n>] [--fps <n>] [--quality <n>] [--rotation <deg>]` | Save a JPEG (`GET /snapshot.jpg`); default `snapshot-<timestamp>.jpg`. Camera options are temporary: they apply to this capture only and do not change the device configuration. Prints the effective parameters first (device configuration merged with the temporary options), then the result with the time taken; `-q`/`--quiet` silences all output |
-| `camera-agent video [-o <file>] [-q] [--duration <s>] [--frames <n>] [camera options]` | Record the MJPEG stream (`GET /video.mjpeg`) to a file as AVI (MJPG) with the measured frame rate, so players pace and seek correctly; default 10s to `video-<timestamp>.avi` (local time), stops at whichever of `--duration`/`--frames` comes first. `--format mjpeg` writes bare back-to-back JPEG frames instead. Camera options are temporary, as with snapshot. Prints the effective parameters before recording and the result (frames, size, time, fps) after; `-q`/`--quiet` silences all output |
+| `camera-agent snapshot [-o <file>] [-q] [--no-overrides] [--facing front\|back] [--width <n>] [--height <n>] [--fps <n>] [--quality <n>] [--rotation <deg>]` | Save a JPEG (`GET /snapshot.jpg`); default `snapshot-<timestamp>.jpg`. Camera options are temporary: they apply to this capture only and do not change the device configuration. Prints the effective parameters first (device configuration merged with the temporary options), then the result with the time taken; `-q`/`--quiet` silences all output |
+| `camera-agent video [-o <file>] [-q] [--no-overrides] [--duration <s>] [--frames <n>] [camera options]` | Record the MJPEG stream (`GET /video.mjpeg`) to a file as AVI (MJPG) with the measured frame rate, so players pace and seek correctly; default 10s to `video-<timestamp>.avi` (local time), stops at whichever of `--duration`/`--frames` comes first. `--format mjpeg` writes bare back-to-back JPEG frames instead. Camera options are temporary, as with snapshot. Prints the effective parameters before recording and the result (frames, size, time, fps) after; `-q`/`--quiet` silences all output |
 
 Before a snapshot or recording, the CLI fetches the device
 configuration (`GET /api/camera`) and prints the effective parameters
 step by step — endpoint, output file, and the merged camera settings,
 with temporary options marked `(temporary)` — then reports the result
 and the time taken. If the device configuration cannot be fetched, the
-requested temporary options are printed instead and the capture still
+requested options are printed instead and the capture still
 proceeds. Add `-q` (or `--quiet`) to print nothing at all; errors
 still go to stderr.
+
+### Capture defaults (`override`)
+
+Options you use for every capture can be made persistent for this
+client in `~/.config/camera-agent/config.json` under `"override"`.
+There is no management command: edit the JSON directly (this is the
+supported way for agents and scripts), then verify with
+`camera-agent auth status`, which lists the overrides in effect.
+
+```json
+{
+  "endpoint": "http://100.101.102.158:8080",
+  "user": null,
+  "pass": null,
+  "override": {
+    "rotation": 90,
+    "quality": 95,
+    "video": { "fps": 10 },
+    "snapshot": { "quality": 100 }
+  }
+}
+```
+
+Fields are `facing` (`front`/`back`), `width`, `height`, `fps`,
+`quality`, `rotation` — same ranges as the flags. Shared fields
+apply to both commands; the `snapshot`/`video` sub-objects refine
+them per command. Precedence per field: command-line flag >
+`override.<command>` > `override` > device configuration. The
+pre-capture printout marks each value's source: `(temporary)` for
+flags, `(default)` for overrides, unmarked for device values.
+`--no-overrides` skips the override layer for one capture. An
+invalid override (unknown key, out-of-range value) fails
+snapshot/video with the field named; other commands keep working,
+and `auth status` reports the problem. Overrides are client-side
+only: they never change the device's stored configuration, and
+re-running `auth login` preserves them.
 | `camera-agent config get` | Current camera configuration (`GET /api/camera`) |
 | `camera-agent config set [--facing front\|back] [--width <n>] [--height <n>] [--fps <n>] [--quality <n>] [--rotation <deg>]` | Update configuration (`POST /api/camera`); only given fields are sent |
 | `camera-agent warmup [--duration <s>]` | Wake the camera (`POST /api/v1/warmup`, default 5s) |

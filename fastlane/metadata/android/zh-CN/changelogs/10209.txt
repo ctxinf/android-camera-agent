@@ -1,0 +1,1 @@
+CLI：通过配置文件 "override" 对象设置拍摄默认值——共享字段加 snapshot/video 各自的子字段，直接编辑 config.json（见 camera-agent guide）。优先级：命令行 flag > override.<命令> > override > 设备配置；参数打印中 override 来源标 (default)。--no-overrides 可一次性跳过该层；auth status 会列出当前生效的 overrides。

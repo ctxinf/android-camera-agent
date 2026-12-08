@@ -55,10 +55,31 @@ const Config = struct {
     user: ?[]u8 = null,
     pass: ?[]u8 = null,
 
+    /// Capture defaults from the config file's "override" object:
+    /// shared fields plus per-command refinements. Edited by hand
+    /// (or by an agent) in config.json; see `camera-agent guide`.
+    ov_shared: CaptureOptions = .{},
+    ov_snapshot: CaptureOptions = .{},
+    ov_video: CaptureOptions = .{},
+    ov_facing_shared: ?[]u8 = null,
+    ov_facing_snapshot: ?[]u8 = null,
+    ov_facing_video: ?[]u8 = null,
+    /// Validation problem with the override object, if any. Only
+    /// snapshot/video enforce it; other commands keep working.
+    override_error: ?[]u8 = null,
+    /// The override object re-serialized, so `auth login` rewriting
+    /// the config file preserves it (even when currently invalid).
+    override_raw: ?[]u8 = null,
+
     fn deinit(self: *Config, alloc: Allocator) void {
         if (self.endpoint) |v| alloc.free(v);
         if (self.user) |v| alloc.free(v);
         if (self.pass) |v| alloc.free(v);
+        if (self.ov_facing_shared) |v| alloc.free(v);
+        if (self.ov_facing_snapshot) |v| alloc.free(v);
+        if (self.ov_facing_video) |v| alloc.free(v);
+        if (self.override_error) |v| alloc.free(v);
+        if (self.override_raw) |v| alloc.free(v);
     }
 };
 
@@ -231,6 +252,151 @@ fn applyParsedEndpoint(cfg: *Config, alloc: Allocator, parsed: *ParsedEndpoint) 
     }
 }
 
+fn jsonIntValue(v: std.json.Value) ?i64 {
+    return switch (v) {
+        .integer => |n| n,
+        .float => |f| if (f == @floor(f) and f >= -9.0e18 and f <= 9.0e18) @intFromFloat(f) else null,
+        else => null,
+    };
+}
+
+/// Parse one override object (shared or per-command) into capture
+/// options. Field names and ranges match the CLI flags. On any
+/// problem, `err_msg` names the offending field path.
+fn parseOverrideFields(
+    alloc: Allocator,
+    value: std.json.Value,
+    path: []const u8,
+    facing_slot: *?[]u8,
+    err_msg: *?[]u8,
+) !CaptureOptions {
+    if (value != .object) {
+        err_msg.* = std.fmt.allocPrint(alloc, "{s} must be an object", .{path}) catch null;
+        return error.InvalidOverride;
+    }
+    var opts = CaptureOptions{};
+    var it = value.object.iterator();
+    while (it.next()) |entry| {
+        const key = entry.key_ptr.*;
+        const val = entry.value_ptr.*;
+        if (std.mem.eql(u8, key, "facing")) {
+            if (val != .string or (!std.mem.eql(u8, val.string, "front") and !std.mem.eql(u8, val.string, "back"))) {
+                err_msg.* = std.fmt.allocPrint(alloc, "{s}.facing must be 'front' or 'back'", .{path}) catch null;
+                return error.InvalidOverride;
+            }
+            facing_slot.* = try alloc.dupe(u8, val.string);
+            opts.facing = facing_slot.*.?;
+            continue;
+        }
+        const ranges = .{
+            .{ "width", 16, 16384 },
+            .{ "height", 16, 16384 },
+            .{ "fps", 1, 240 },
+            .{ "quality", 10, 100 },
+            .{ "rotation", -360, 360 },
+        };
+        var matched = false;
+        inline for (ranges) |r| {
+            if (std.mem.eql(u8, key, r[0])) {
+                matched = true;
+                const n = jsonIntValue(val) orelse {
+                    err_msg.* = std.fmt.allocPrint(alloc, "{s}.{s} must be an integer", .{ path, key }) catch null;
+                    return error.InvalidOverride;
+                };
+                if (n < r[1] or n > r[2]) {
+                    err_msg.* = std.fmt.allocPrint(alloc, "{s}.{s} must be between {d} and {d}", .{ path, key, r[1], r[2] }) catch null;
+                    return error.InvalidOverride;
+                }
+                if (std.mem.eql(u8, key, "width")) opts.width = n;
+                if (std.mem.eql(u8, key, "height")) opts.height = n;
+                if (std.mem.eql(u8, key, "fps")) opts.fps = n;
+                if (std.mem.eql(u8, key, "quality")) opts.quality = n;
+                if (std.mem.eql(u8, key, "rotation")) opts.rotation = n;
+            }
+        }
+        if (matched) continue;
+        // Nested per-command objects are handled by loadOverrides.
+        if (std.mem.eql(u8, path, "override") and
+            (std.mem.eql(u8, key, "snapshot") or std.mem.eql(u8, key, "video")))
+        {
+            continue;
+        }
+        err_msg.* = std.fmt.allocPrint(alloc, "unknown key '{s}.{s}' (want facing, width, height, fps, quality, rotation{s})", .{
+            path, key, if (std.mem.eql(u8, path, "override")) ", snapshot, video" else "",
+        }) catch null;
+        return error.InvalidOverride;
+    }
+    return opts;
+}
+
+fn loadOverrides(alloc: Allocator, cfg: *Config, obj: std.json.ObjectMap) void {
+    const v = obj.get("override") orelse return;
+    cfg.override_raw = std.json.Stringify.valueAlloc(alloc, v, .{ .whitespace = .indent_2 }) catch null;
+    var msg: ?[]u8 = null;
+    cfg.ov_shared = parseOverrideFields(alloc, v, "override", &cfg.ov_facing_shared, &msg) catch {
+        cfg.override_error = msg;
+        return;
+    };
+    if (v == .object) {
+        if (v.object.get("snapshot")) |sv| {
+            cfg.ov_snapshot = parseOverrideFields(alloc, sv, "override.snapshot", &cfg.ov_facing_snapshot, &msg) catch {
+                cfg.override_error = msg;
+                return;
+            };
+        }
+        if (v.object.get("video")) |vv| {
+            cfg.ov_video = parseOverrideFields(alloc, vv, "override.video", &cfg.ov_facing_video, &msg) catch {
+                cfg.override_error = msg;
+                return;
+            };
+        }
+    }
+}
+
+/// Per-field merge: primary wins, fallback fills the gaps.
+fn mergeOptions(primary: CaptureOptions, fallback: CaptureOptions) CaptureOptions {
+    return .{
+        .facing = primary.facing orelse fallback.facing,
+        .width = primary.width orelse fallback.width,
+        .height = primary.height orelse fallback.height,
+        .fps = primary.fps orelse fallback.fps,
+        .quality = primary.quality orelse fallback.quality,
+        .rotation = primary.rotation orelse fallback.rotation,
+    };
+}
+
+/// The override layer for one command: per-command fields over
+/// shared fields.
+fn commandOverrides(cfg: *const Config, is_video: bool) CaptureOptions {
+    return mergeOptions(if (is_video) cfg.ov_video else cfg.ov_snapshot, cfg.ov_shared);
+}
+
+/// "facing=front, width=1920, fps=10" for the fields that are set.
+fn formatOptions(alloc: Allocator, opts: CaptureOptions) ![]u8 {
+    var list: std.ArrayList(u8) = .empty;
+    errdefer list.deinit(alloc);
+    var first = true;
+    if (opts.facing) |f| {
+        try list.print(alloc, "facing={s}", .{f});
+        first = false;
+    }
+    const fields = .{
+        .{ "width", opts.width },
+        .{ "height", opts.height },
+        .{ "fps", opts.fps },
+        .{ "quality", opts.quality },
+        .{ "rotation", opts.rotation },
+    };
+    inline for (fields) |f| {
+        if (f[1]) |n| {
+            if (!first) try list.appendSlice(alloc, ", ");
+            first = false;
+            try list.print(alloc, "{s}={d}", .{ f[0], n });
+        }
+    }
+    return list.toOwnedSlice(alloc);
+}
+
 fn loadConfigFile(alloc: Allocator, cfg: *Config) void {
     const path = configFilePath(alloc) catch return;
     defer alloc.free(path);
@@ -247,6 +413,8 @@ fn loadConfigFile(alloc: Allocator, cfg: *Config) void {
     if (obj.get("pass")) |v| if (v == .string) {
         cfg.pass = alloc.dupe(u8, v.string) catch null;
     };
+
+    loadOverrides(alloc, cfg, obj);
 
     if (obj.get("endpoint")) |v| if (v == .string) {
         if (parseEndpoint(alloc, v.string)) |ep| {
@@ -345,9 +513,12 @@ fn saveConfig(alloc: Allocator, cfg: *const Config) !void {
     if (cfg.pass) |p| {
         const e = try jsonEscape(alloc, p);
         defer alloc.free(e);
-        try list.print(alloc, "  \"pass\": \"{s}\"\n", .{e});
+        try list.print(alloc, "  \"pass\": \"{s}\"{s}\n", .{ e, if (cfg.override_raw != null) "," else "" });
     } else {
-        try list.appendSlice(alloc, "  \"pass\": null\n");
+        try list.print(alloc, "  \"pass\": null{s}\n", .{if (cfg.override_raw != null) "," else ""});
+    }
+    if (cfg.override_raw) |raw| {
+        try list.print(alloc, "  \"override\": {s}\n", .{raw});
     }
     try list.appendSlice(alloc, "}\n");
 
@@ -1011,7 +1182,32 @@ const guide_text =
     \\     camera-agent config set --width 1280 --height 720 --fps 15 --quality 80
     \\     camera-agent warmup --duration 10         wake the camera for 10s
     \\
-    \\4. Housekeeping:
+    \\4. Capture defaults (override):
+    \\     snapshot/video options can be made persistent for this
+    \\     client in ~/.config/camera-agent/config.json under
+    \\     "override". There is no management command: edit the
+    \\     JSON directly (agents: this is the supported way), then
+    \\     check with `camera-agent auth status`.
+    \\       "override": {
+    \\         "rotation": 90, "quality": 95,
+    \\         "video": { "fps": 10 },
+    \\         "snapshot": { "quality": 100 }
+    \\       }
+    \\     Fields: facing (front|back), width, height, fps,
+    \\     quality, rotation — same ranges as the flags. Shared
+    \\     fields apply to both commands; the "snapshot"/"video"
+    \\     sub-objects refine them per command. Precedence per
+    \\     field: flag > override.<command> > override > device
+    \\     configuration. Captures print the source of each value:
+    \\     (temporary) = flag, (default) = override, unmarked =
+    \\     device. --no-overrides skips the override layer for one
+    \\     capture. An invalid override (unknown key, out of range)
+    \\     fails snapshot/video with the field named; other
+    \\     commands keep working. Overrides never change the
+    \\     device's stored configuration.
+    \\
+
+    \\5. Housekeeping:
     \\     camera-agent auth status                  check config + connection
     \\     camera-agent auth logout                  forget the saved config
     \\
@@ -1046,7 +1242,8 @@ fn printCommandHelp(alloc: Allocator, cmd: []const u8) void {
     else if (std.mem.eql(u8, cmd, "status"))
         "Usage: camera-agent status\n\nShow device status from GET /api/status.\n"
     else if (std.mem.eql(u8, cmd, "snapshot"))
-        \\Usage: camera-agent snapshot [-o <file>] [-q] [--facing front|back]
+        \\Usage: camera-agent snapshot [-o <file>] [-q] [--no-overrides]
+        \\                         [--facing front|back]
         \\                         [--width <n>] [--height <n>] [--fps <n>]
         \\                         [--quality <n>] [--rotation <deg>]
         \\
@@ -1065,6 +1262,11 @@ fn printCommandHelp(alloc: Allocator, cmd: []const u8) void {
         \\temporary options, marked "(temporary)"), followed by
         \\the result and the time taken. -q / --quiet silences
         \\all of it (errors still go to stderr).
+        \\
+        \\Persistent per-client defaults can live in the config
+        \\file's "override" object (marked "(default)" above);
+        \\--no-overrides skips them for one capture. See
+        \\`camera-agent guide`.
         \\Example: camera-agent snapshot -o door.jpg --facing back --width 1920 --height 1080 --quality 90
         \\
 
@@ -1076,7 +1278,8 @@ fn printCommandHelp(alloc: Allocator, cmd: []const u8) void {
         \\`set` sends only the fields you give (POST /api/camera).
         \\
     else if (std.mem.eql(u8, cmd, "video"))
-        \\Usage: camera-agent video [-o <file>] [-q] [--duration <seconds>]
+        \\Usage: camera-agent video [-o <file>] [-q] [--no-overrides]
+        \\                         [--duration <seconds>]
         \\                         [--frames <n>] [--format avi|mjpeg]
         \\                         [--facing front|back] [--width <n>]
         \\                         [--height <n>] [--fps <n>]
@@ -1093,7 +1296,9 @@ fn printCommandHelp(alloc: Allocator, cmd: []const u8) void {
         \\step by step (endpoint, output, merged camera settings),
         \\and the result line reports frames, size, time and fps.
         \\-q / --quiet silences all of it (errors still go to
-        \\stderr).
+        \\stderr). Config-file "override" defaults (marked
+        \\"(default)") apply as with snapshot; --no-overrides
+        \\skips them for one recording. See `camera-agent guide`.
         \\Example: camera-agent video --duration 30 --facing back --quality 70
         \\
 
@@ -1277,15 +1482,17 @@ fn isQuiet(args: []const []const u8) bool {
 }
 
 /// Print the parameters a capture will run with: the device's
-/// stored configuration merged with this command's temporary
-/// options (marked "(temporary)"). Unknown device values (the
-/// Legacy app exposes facing only) show as "?".
+/// stored configuration merged with the config-file override
+/// defaults (marked "(default)") and this command's flags
+/// (marked "(temporary)"). Unknown device values (the Legacy
+/// app before v1.2.8 exposed facing only) show as "?".
 fn printCaptureParams(
     alloc: Allocator,
     cfg: *const Config,
     out_path: []const u8,
     out_note: ?[]const u8,
-    opts: CaptureOptions,
+    flags: CaptureOptions,
+    ov: CaptureOptions,
     device: ?*const DeviceCamera,
 ) void {
     out(alloc, "Endpoint: {s}\n", .{cfg.endpoint.?});
@@ -1294,77 +1501,125 @@ fn printCaptureParams(
     } else {
         out(alloc, "Output: {s}\n", .{out_path});
     }
-    if (device) |dev| {
-        var line: std.ArrayList(u8) = .empty;
-        defer line.deinit(alloc);
-        line.appendSlice(alloc, "Camera: ") catch return;
-        // facing
-        const facing = opts.facing orelse dev.facing;
-        line.print(alloc, "facing={s}{s}", .{ facing orelse "?", if (opts.facing != null) " (temporary)" else "" }) catch return;
-        // size
-        const w = opts.width orelse dev.width;
-        const h = opts.height orelse dev.height;
-        line.appendSlice(alloc, ", size=") catch return;
-        if (w != null and h != null) {
-            line.print(alloc, "{d}x{d}", .{ w.?, h.? }) catch return;
-        } else if (w != null) {
-            line.print(alloc, "{d}x?", .{w.?}) catch return;
-        } else if (h != null) {
-            line.print(alloc, "?x{d}", .{h.?}) catch return;
-        } else {
-            line.appendSlice(alloc, "?") catch return;
+
+    const Source = enum { flag, override, device, none };
+    const Resolved = struct { v: ?i64, src: Source };
+    const resolve = struct {
+        fn int(f: ?i64, o: ?i64, d: ?i64) Resolved {
+            if (f) |n| return .{ .v = n, .src = .flag };
+            if (o) |n| return .{ .v = n, .src = .override };
+            if (d) |n| return .{ .v = n, .src = .device };
+            return .{ .v = null, .src = .none };
         }
-        if (opts.width != null or opts.height != null) line.appendSlice(alloc, " (temporary)") catch return;
-        // fps / quality / rotation
+        fn marker(src: Source) []const u8 {
+            return switch (src) {
+                .flag => " (temporary)",
+                .override => " (default)",
+                else => "",
+            };
+        }
+    };
+
+    const dev_facing: ?[]const u8 = if (device) |d| d.facing else null;
+    const facing_src: Source = if (flags.facing != null) .flag else if (ov.facing != null) .override else if (dev_facing != null) .device else .none;
+    const facing_val: ?[]const u8 = flags.facing orelse ov.facing orelse dev_facing;
+    const w = resolve.int(flags.width, ov.width, if (device) |d| d.width else null);
+    const h = resolve.int(flags.height, ov.height, if (device) |d| d.height else null);
+    const fps = resolve.int(flags.fps, ov.fps, if (device) |d| d.fps else null);
+    const quality = resolve.int(flags.quality, ov.quality, if (device) |d| d.quality else null);
+    const rotation = resolve.int(flags.rotation, ov.rotation, if (device) |d| d.rotation else null);
+    const size_src: Source = if (w.src == .flag or h.src == .flag) .flag else if (w.src == .override or h.src == .override) .override else if (w.src == .device or h.src == .device) .device else .none;
+
+    var line: std.ArrayList(u8) = .empty;
+    defer line.deinit(alloc);
+    var first = true;
+    const appendSeg = struct {
+        fn seg(l: *std.ArrayList(u8), a: Allocator, first_ptr: *bool, text: []const u8) bool {
+            if (!first_ptr.*) l.appendSlice(a, ", ") catch return false;
+            first_ptr.* = false;
+            l.appendSlice(a, text) catch return false;
+            return true;
+        }
+    }.seg;
+
+    if (device != null) {
+        line.appendSlice(alloc, "Camera: ") catch return;
+        var buf: [128]u8 = undefined;
+        if (!appendSeg(&line, alloc, &first, std.fmt.bufPrint(&buf, "facing={s}{s}", .{ facing_val orelse "?", resolve.marker(facing_src) }) catch return)) return;
+        const size_text = blk: {
+            if (w.v != null and h.v != null) break :blk std.fmt.bufPrint(&buf, "size={d}x{d}{s}", .{ w.v.?, h.v.?, resolve.marker(size_src) }) catch return;
+            if (w.v != null) break :blk std.fmt.bufPrint(&buf, "size={d}x?{s}", .{ w.v.?, resolve.marker(size_src) }) catch return;
+            if (h.v != null) break :blk std.fmt.bufPrint(&buf, "size=?x{d}{s}", .{ h.v.?, resolve.marker(size_src) }) catch return;
+            break :blk "size=?";
+        };
+        if (!appendSeg(&line, alloc, &first, size_text)) return;
         const fields = .{
-            .{ "fps", opts.fps, dev.fps },
-            .{ "quality", opts.quality, dev.quality },
-            .{ "rotation", opts.rotation, dev.rotation },
+            .{ "fps", fps },
+            .{ "quality", quality },
+            .{ "rotation", rotation },
         };
         inline for (fields) |f| {
-            const v = f[1] orelse f[2];
-            if (v) |n| {
-                line.print(alloc, ", {s}={d}{s}", .{ f[0], n, if (f[1] != null) " (temporary)" else "" }) catch return;
-            } else {
-                line.print(alloc, ", {s}=?", .{f[0]}) catch return;
-            }
+            const text = if (f[1].v) |n|
+                std.fmt.bufPrint(&buf, "{s}={d}{s}", .{ f[0], n, resolve.marker(f[1].src) }) catch return
+            else
+                std.fmt.bufPrint(&buf, "{s}=?", .{f[0]}) catch return;
+            if (!appendSeg(&line, alloc, &first, text)) return;
         }
         out(alloc, "{s}\n", .{line.items});
-        if (dev.enabled) |enabled| {
+        if (device.?.enabled) |enabled| {
             if (!enabled) out(alloc, "Note: camera is disabled on the device.\n", .{});
         }
-    } else {
-        if (opts.isEmpty()) {
-            out(alloc, "Camera: device defaults (config unavailable)\n", .{});
-        } else {
-            var line: std.ArrayList(u8) = .empty;
-            defer line.deinit(alloc);
-            line.appendSlice(alloc, "Camera: device config unavailable; temporary:") catch return;
-            var first = true;
-            const parts = .{
-                .{ "facing", opts.facing },
-            };
-            _ = parts;
-            if (opts.facing) |f| {
-                line.print(alloc, "{s} facing={s}", .{ if (first) "" else ",", f }) catch return;
-                first = false;
-            }
-            const num_fields = .{
-                .{ "width", opts.width },
-                .{ "height", opts.height },
-                .{ "fps", opts.fps },
-                .{ "quality", opts.quality },
-                .{ "rotation", opts.rotation },
-            };
-            inline for (num_fields) |f| {
-                if (f[1]) |n| {
-                    line.print(alloc, "{s} {s}={d}", .{ if (first) "" else ",", f[0], n }) catch return;
-                    first = false;
-                }
-            }
-            out(alloc, "{s}\n", .{line.items});
+        return;
+    }
+
+    // Device config unavailable: show what was requested locally.
+    const any_requested = facing_src == .flag or facing_src == .override or
+        size_src == .flag or size_src == .override or
+        fps.src == .flag or fps.src == .override or
+        quality.src == .flag or quality.src == .override or
+        rotation.src == .flag or rotation.src == .override;
+    if (!any_requested) {
+        out(alloc, "Camera: device defaults (config unavailable)\n", .{});
+        return;
+    }
+    line.appendSlice(alloc, "Camera: device config unavailable; requested: ") catch return;
+    var buf: [128]u8 = undefined;
+    if (facing_src == .flag or facing_src == .override) {
+        if (!appendSeg(&line, alloc, &first, std.fmt.bufPrint(&buf, "facing={s}{s}", .{ facing_val.?, resolve.marker(facing_src) }) catch return)) return;
+    }
+    if (size_src == .flag or size_src == .override) {
+        const size_text = blk: {
+            if (w.v != null and h.v != null) break :blk std.fmt.bufPrint(&buf, "size={d}x{d}{s}", .{ w.v.?, h.v.?, resolve.marker(size_src) }) catch return;
+            if (w.v != null) break :blk std.fmt.bufPrint(&buf, "size={d}x?{s}", .{ w.v.?, resolve.marker(size_src) }) catch return;
+            break :blk std.fmt.bufPrint(&buf, "size=?x{d}{s}", .{ h.v.?, resolve.marker(size_src) }) catch return;
+        };
+        if (!appendSeg(&line, alloc, &first, size_text)) return;
+    }
+    const fields = .{
+        .{ "fps", fps },
+        .{ "quality", quality },
+        .{ "rotation", rotation },
+    };
+    inline for (fields) |f| {
+        if (f[1].src == .flag or f[1].src == .override) {
+            const text = std.fmt.bufPrint(&buf, "{s}={d}{s}", .{ f[0], f[1].v.?, resolve.marker(f[1].src) }) catch return;
+            if (!appendSeg(&line, alloc, &first, text)) return;
         }
     }
+    out(alloc, "{s}\n", .{line.items});
+}
+
+/// Gate for snapshot/video: a broken override object fails the
+/// capture with a named error, unless --no-overrides skips the
+/// layer entirely. Returns the override layer to apply.
+fn captureOverrides(alloc: Allocator, cfg: *const Config, args: []const []const u8, is_video: bool) ?CaptureOptions {
+    if (hasFlag(args, "--no-overrides")) return CaptureOptions{};
+    if (cfg.override_error) |e| {
+        errOut(alloc, "camera-agent: invalid override in config: {s}.\n", .{e});
+        errOut(alloc, "Fix the \"override\" object in ~/.config/camera-agent/config.json, or pass --no-overrides for this capture.\n", .{});
+        return null;
+    }
+    return commandOverrides(cfg, is_video);
 }
 
 fn buildCameraBody(alloc: Allocator, args: []const []const u8) !?[]u8 {
@@ -1416,9 +1671,9 @@ fn buildCameraBody(alloc: Allocator, args: []const []const u8) !?[]u8 {
 /// instead of silently taking a photo with the old settings.
 fn validateCaptureArgs(alloc: Allocator, args: []const []const u8, comptime allow_video_flags: bool) bool {
     const known = if (allow_video_flags)
-        [_][]const u8{ "-o", "--output", "--duration", "--frames", "--format", "--facing", "--width", "--height", "--fps", "--quality", "--rotation", "-q", "--quiet" }
+        [_][]const u8{ "-o", "--output", "--duration", "--frames", "--format", "--facing", "--width", "--height", "--fps", "--quality", "--rotation", "-q", "--quiet", "--no-overrides" }
     else
-        [_][]const u8{ "-o", "--output", "--facing", "--width", "--height", "--fps", "--quality", "--rotation", "-q", "--quiet" };
+        [_][]const u8{ "-o", "--output", "--facing", "--width", "--height", "--fps", "--quality", "--rotation", "-q", "--quiet", "--no-overrides" };
     var i: usize = 0;
     while (i < args.len) : (i += 1) {
         const a = args[i];
@@ -1433,7 +1688,7 @@ fn validateCaptureArgs(alloc: Allocator, args: []const []const u8, comptime allo
             errOut(alloc, "camera-agent: unknown option '{s}'. Run `camera-agent {s} --help`.\n", .{ a, if (allow_video_flags) "video" else "snapshot" });
             return false;
         }
-        if (std.mem.eql(u8, a, "-q") or std.mem.eql(u8, a, "--quiet")) continue; // valueless
+        if (std.mem.eql(u8, a, "-q") or std.mem.eql(u8, a, "--quiet") or std.mem.eql(u8, a, "--no-overrides")) continue; // valueless
         if (i + 1 >= args.len) {
             errOut(alloc, "camera-agent: {s} needs a value.\n", .{a});
             return false;
@@ -1447,7 +1702,9 @@ fn cmdSnapshot(alloc: Allocator, cfg: *const Config, args: []const []const u8) u
     if (!requireEndpoint(alloc, cfg)) return fail_exit;
     if (!validateCaptureArgs(alloc, args, false)) return usage_exit;
     const quiet = isQuiet(args);
-    const opts = parseCaptureOptions(alloc, args) catch return usage_exit;
+    const flag_opts = parseCaptureOptions(alloc, args) catch return usage_exit;
+    const ov = captureOverrides(alloc, cfg, args, false) orelse return fail_exit;
+    const opts = mergeOptions(flag_opts, ov);
     const out_path_owned: ?[]u8 = if (flagValue(args, "-o") == null and flagValue(args, "--output") == null)
         timestampName(alloc, "snapshot", "jpg") catch null
     else
@@ -1459,7 +1716,7 @@ fn cmdSnapshot(alloc: Allocator, cfg: *const Config, args: []const []const u8) u
     if (!quiet) {
         var device = fetchDeviceCamera(alloc, cfg);
         defer if (device) |*d| d.deinit(alloc);
-        printCaptureParams(alloc, cfg, out_path, null, opts, if (device) |*d| d else null);
+        printCaptureParams(alloc, cfg, out_path, null, flag_opts, ov, if (device) |*d| d else null);
         out(alloc, "Capturing snapshot...\n", .{});
     }
 
@@ -1838,13 +2095,15 @@ fn cmdVideo(alloc: Allocator, cfg: *const Config, args: []const []const u8) u8 {
     const out_path = flagValue(args, "-o") orelse flagValue(args, "--output") orelse out_path_owned orelse (if (format == .avi) "video.avi" else "video.mjpeg");
 
     const quiet = isQuiet(args);
-    const opts = parseCaptureOptions(alloc, args) catch return usage_exit;
+    const flag_opts = parseCaptureOptions(alloc, args) catch return usage_exit;
+    const ov = captureOverrides(alloc, cfg, args, true) orelse return fail_exit;
+    const opts = mergeOptions(flag_opts, ov);
     if (!quiet) {
         var device = fetchDeviceCamera(alloc, cfg);
         defer if (device) |*d| d.deinit(alloc);
         const note = std.fmt.allocPrint(alloc, "{s}, up to {d}s", .{ format_name, duration_s }) catch null;
         defer if (note) |n| alloc.free(n);
-        printCaptureParams(alloc, cfg, out_path, note, opts, if (device) |*d| d else null);
+        printCaptureParams(alloc, cfg, out_path, note, flag_opts, ov, if (device) |*d| d else null);
     }
 
     const query = buildCameraQuery(alloc, opts) catch return usage_exit;
@@ -2118,6 +2377,10 @@ fn cmdAuthLogin(alloc: Allocator, base: *const Config, args: []const []const u8)
 
     var cfg = Config{};
     defer cfg.deinit(alloc);
+    // Capture defaults belong to this client, not to the endpoint
+    // being replaced: carry the override object over so re-login
+    // does not wipe it.
+    cfg.override_raw = if (base.override_raw) |r| alloc.dupe(u8, r) catch null else null;
     const tty = stdinIsTty();
     var prompted_password = false;
     var interactive_endpoint = false;
@@ -2247,6 +2510,23 @@ fn cmdAuthStatus(alloc: Allocator, cfg: *const Config) u8 {
     }
     out(alloc, "user: {s}\n", .{cfg.user orelse "(none)"});
     out(alloc, "password: {s}\n", .{if (cfg.pass != null) "set" else "not set"});
+    if (cfg.override_error) |e| {
+        out(alloc, "overrides: invalid ({s})\n", .{e});
+    } else {
+        const layers = .{
+            .{ "overrides", cfg.ov_shared },
+            .{ "overrides (snapshot)", cfg.ov_snapshot },
+            .{ "overrides (video)", cfg.ov_video },
+        };
+        inline for (layers) |layer| {
+            if (!layer[1].isEmpty()) {
+                if (formatOptions(alloc, layer[1])) |text| {
+                    defer alloc.free(text);
+                    out(alloc, "{s}: {s}\n", .{ layer[0], text });
+                } else |_| {}
+            }
+        }
+    }
 
     const res = httpRequest(alloc, cfg, .GET, "/api/status", null) catch |e| {
         _ = reportHttpError(alloc, cfg, e);
