@@ -1,0 +1,1 @@
+Web panel sign-in no longer triggers the browser native password prompt; the panel login form handles authentication.

@@ -266,7 +266,10 @@ let noAuth = false;
 function api(path, opts = {}){
   const headers = Object.assign({}, opts.headers || {});
   if (auth) headers["Authorization"] = "Basic " + auth;
-  return fetch(path, Object.assign({}, opts, {headers, cache:"no-store"}));
+  /* credentials:"omit" keeps the browser from answering the device's
+     WWW-Authenticate challenge with its native password prompt; the panel
+     sends the Authorization header itself and handles 401 in-page. */
+  return fetch(path, Object.assign({}, opts, {headers, cache:"no-store", credentials:"omit"}));
 }
 async function probe(withAuth){
   try {
