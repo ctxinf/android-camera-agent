@@ -3,22 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1a73e8">
+<meta name="theme-color" content="#07552F">
 <title>Camera Agent Panel</title>
 <style>
 :root{
-  --bg:#f8f9fa; --surface:#ffffff; --surface2:#f1f3f4; --surface3:#e8eaed;
-  --text:#202124; --muted:#5f6368; --border:#dadce0;
-  --primary:#1a73e8; --primary-hover:#1765cc; --on-primary:#ffffff;
-  --primary-soft:#e8f0fe; --ok:#188038; --err:#d93025; --warn:#e37400;
-  --shadow:0 1px 2px rgba(60,64,67,.3),0 1px 3px 1px rgba(60,64,67,.15);
+  /* Palette mirrors the app theme (values/colors.xml) */
+  --bg:#F7FAF8; --surface:#FFFFFF; --surface2:#EEF4F0; --surface3:#E2ECE5;
+  --text:#151C17; --muted:#58655C; --border:#D8E2DA;
+  --primary:#07552F; --primary-hover:#0B6B3C; --on-primary:#FFFFFF;
+  --primary-soft:#D1E9D7; --ok:#07552F; --err:#B91C1C; --warn:#B45309;
+  --shadow:0 1px 2px rgba(21,28,23,.16),0 1px 3px 1px rgba(21,28,23,.08);
   --radius:16px;
 }
 html[data-theme="dark"]{
-  --bg:#202124; --surface:#2d2e30; --surface2:#3c4043; --surface3:#4a4d50;
-  --text:#e8eaed; --muted:#9aa0a6; --border:#5f6368;
-  --primary:#8ab4f8; --primary-hover:#aecbfa; --on-primary:#202124;
-  --primary-soft:#3c4a63; --ok:#81c995; --err:#f28b82; --warn:#fdd663;
+  /* Palette mirrors the app theme (values-night/colors.xml) */
+  --bg:#101317; --surface:#181D24; --surface2:#222934; --surface3:#293240;
+  --text:#EFF2F6; --muted:#919CAD; --border:#2F3A4B;
+  --primary:#4CDA88; --primary-hover:#6FE3A0; --on-primary:#00391A;
+  --primary-soft:#0B3A21; --ok:#4CDA88; --err:#F87171; --warn:#FBBF24;
   --shadow:0 1px 2px rgba(0,0,0,.5),0 1px 3px 1px rgba(0,0,0,.3);
 }
 *{box-sizing:border-box}
@@ -57,8 +59,8 @@ main{max-width:1120px;margin:0 auto;padding:16px;display:grid;gap:16px}
 canvas#view{width:100%;height:100%;display:block;object-fit:contain;background:#000}
 .badge{position:absolute;top:10px;left:10px;display:flex;gap:8px}
 .badge span{font-size:11px;font-weight:600;letter-spacing:.6px;padding:4px 8px;border-radius:6px;background:rgba(0,0,0,.55);color:#fff}
-.badge .live{background:#d93025}
-.badge .rec{background:#d93025;animation:blink 1.2s infinite}
+.badge .live{background:#B91C1C}
+.badge .rec{background:#B91C1C;animation:blink 1.2s infinite}
 @keyframes blink{50%{opacity:.45}}
 .overlay-msg{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:20px;color:#e8eaed;background:rgba(0,0,0,.55);font-size:14px;line-height:1.6}
 .overlay-msg.show{display:flex}
@@ -99,10 +101,10 @@ select:focus,input:focus{outline:2px solid var(--primary);outline-offset:1px;bor
 .login-card .field label{display:block}
 .toast{
   position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;
-  background:#202124;color:#e8eaed;padding:12px 18px;border-radius:10px;font-size:14px;box-shadow:var(--shadow);
+  background:#151C17;color:#EFF2F6;padding:12px 18px;border-radius:10px;font-size:14px;box-shadow:var(--shadow);
   transition:.25s;max-width:calc(100vw - 32px);text-align:center;z-index:50;
 }
-html[data-theme="dark"] .toast{background:#e8eaed;color:#202124}
+html[data-theme="dark"] .toast{background:#EFF2F6;color:#151C17}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 footer{max-width:1120px;margin:0 auto;padding:0 16px 24px;font-size:12px;color:var(--muted);text-align:center}
 </style>
@@ -249,7 +251,7 @@ let theme = localStorage.getItem("ca_theme") || "auto";
 function applyTheme(){
   const dark = theme === "dark" || (theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
-  document.querySelector('meta[name="theme-color"]').content = dark ? "#202124" : "#1a73e8";
+  document.querySelector('meta[name="theme-color"]').content = dark ? "#101317" : "#07552F";
   $("#themeBtn").textContent = theme === "auto" ? "◐" : (theme === "dark" ? "☾" : "☀");
 }
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);

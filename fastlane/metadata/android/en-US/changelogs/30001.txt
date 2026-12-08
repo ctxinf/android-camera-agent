@@ -1,0 +1,1 @@
+Web panel now uses the app green theme in light and dark mode, replacing the blue accent.
