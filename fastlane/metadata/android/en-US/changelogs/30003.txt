@@ -1,0 +1,1 @@
+POST /api/camera now rejects out-of-range values with 400 instead of silently clamping them, matching the Legacy app and temporary capture parameters. targetFps within 1-240 is stored at the effective 60 fps cap, and an invalid field rejects the whole update.

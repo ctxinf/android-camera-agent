@@ -335,6 +335,67 @@ class DefaultHttpServerTest {
         socket.close()
     }
 
+    private fun postConfig(body: String): Pair<Int, String> {
+        val socket = Socket("127.0.0.1", serverPort)
+        val writer = OutputStreamWriter(socket.getOutputStream(), Charsets.UTF_8)
+        val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
+        val req = "POST /api/camera HTTP/1.1\r\n" +
+                "Host: 127.0.0.1:$serverPort\r\n" +
+                "Content-Type: application/json\r\n" +
+                "Content-Length: ${body.toByteArray().size}\r\n\r\n" +
+                body
+        writer.write(req)
+        writer.flush()
+        val statusLine = reader.readLine() ?: ""
+        val status = statusLine.split(" ").getOrNull(1)?.toIntOrNull() ?: -1
+        var line: String?
+        while (reader.readLine().also { line = it } != null) {
+            if (line!!.isEmpty()) break
+        }
+        val responseBody = reader.readLine() ?: ""
+        socket.close()
+        return status to responseBody
+    }
+
+    @Test
+    fun `config POST rejects out-of-range quality with 400`() {
+        val (status, body) = postConfig("""{"jpegQuality":999}""")
+        assertEquals(400, status)
+        assertTrue(body.contains("jpegQuality"))
+    }
+
+    @Test
+    fun `config POST rejects out-of-range fps width rotation and facing with 400`() {
+        assertEquals(400, postConfig("""{"targetFps":0}""").first)
+        assertEquals(400, postConfig("""{"targetFps":241}""").first)
+        assertEquals(400, postConfig("""{"targetWidth":8}""").first)
+        assertEquals(400, postConfig("""{"targetHeight":20000}""").first)
+        assertEquals(400, postConfig("""{"rotationOffset":400}""").first)
+        assertEquals(400, postConfig("""{"facing":"sideways"}""").first)
+        assertEquals(400, postConfig("""{"jpegQuality":"high"}""").first)
+        assertEquals(400, postConfig("""{"retentionGracePeriodSec":7200}""").first)
+    }
+
+    @Test
+    fun `config POST fps within range stores effective cap`() {
+        val (status, body) = postConfig("""{"targetFps":120}""")
+        assertEquals(200, status)
+        assertTrue(body.contains(""""targetFps":60"""))
+    }
+
+    @Test
+    fun `config POST invalid field applies nothing`() {
+        postConfig("""{"targetWidth":640,"targetHeight":480}""")
+        val (status, _) = postConfig("""{"targetWidth":800,"jpegQuality":999}""")
+        assertEquals(400, status)
+        val url = URL("http://127.0.0.1:$serverPort/api/camera")
+        val conn = url.openConnection() as HttpURLConnection
+        conn.connectTimeout = 3000
+        conn.readTimeout = 3000
+        val response = conn.inputStream.bufferedReader().readText()
+        assertTrue(response.contains(""""targetWidth":640"""))
+    }
+
     @Test
     fun `unknown path returns 404 Not Found`() {
         val url = URL("http://127.0.0.1:$serverPort/nonexistent_path")

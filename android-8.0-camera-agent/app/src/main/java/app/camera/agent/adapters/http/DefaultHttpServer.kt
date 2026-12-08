@@ -24,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import app.camera.agent.domain.Frame
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
@@ -682,32 +683,60 @@ class DefaultHttpServer(
                 sendError(out, 403, "Camera enable/disable is device-only")
                 return
             }
-            jsonElement["facing"]?.jsonPrimitive?.content?.let { facingStr ->
-                try {
-                    val facing = LensFacing.valueOf(facingStr.uppercase())
-                    current = current.copy(facing = facing)
-                } catch (ignored: Exception) {}
+            // Validate every field before applying any of them, mirroring the
+            // Legacy app and the temporary capture parameters: a present but
+            // out-of-range or non-integer value is a 400, never a silent clamp
+            // or ignore. targetFps within 1..240 is accepted and stored at
+            // this app's effective pace cap (60), like Legacy stores at 30;
+            // the response reports the effective value.
+            var validationError: String? = null
+
+            var facing: LensFacing? = null
+            jsonElement["facing"]?.let { el ->
+                val prim = el as? JsonPrimitive
+                val parsed = prim?.takeIf { it.isString }?.content?.uppercase()?.let {
+                    try { LensFacing.valueOf(it) } catch (e: IllegalArgumentException) { null }
+                }
+                if (parsed == null) {
+                    validationError = "facing must be back, front or external"
+                } else {
+                    facing = parsed
+                }
             }
-            jsonElement["targetWidth"]?.jsonPrimitive?.intOrNull?.let {
-                current = current.copy(targetWidth = it)
+
+            fun intField(name: String, range: IntRange): Int? {
+                val el = jsonElement[name] ?: return null
+                val prim = el as? JsonPrimitive
+                val value = prim?.takeIf { !it.isString }?.intOrNull
+                if (value == null || value !in range) {
+                    if (validationError == null) {
+                        validationError = "$name must be an integer between ${range.first} and ${range.last}"
+                    }
+                    return null
+                }
+                return value
             }
-            jsonElement["targetHeight"]?.jsonPrimitive?.intOrNull?.let {
-                current = current.copy(targetHeight = it)
+
+            val targetWidth = intField("targetWidth", 16..16384)
+            val targetHeight = intField("targetHeight", 16..16384)
+            val targetFps = intField("targetFps", 1..240)
+            val jpegQuality = intField("jpegQuality", 10..100)
+            val rotationOffset = intField("rotationOffset", -360..360)
+            val retentionGrace = intField("retentionGracePeriodSec", 0..3600)
+                ?: intField("retention_grace_sec", 0..3600)
+
+            if (validationError != null) {
+                sendError(out, 400, validationError!!)
+                return
             }
-            jsonElement["targetFps"]?.jsonPrimitive?.intOrNull?.let {
-                current = current.copy(targetFps = it.coerceIn(1, 60))
-            }
-            jsonElement["jpegQuality"]?.jsonPrimitive?.intOrNull?.let {
-                current = current.copy(jpegQuality = it.coerceIn(10, 100))
-            }
-            jsonElement["rotationOffset"]?.jsonPrimitive?.intOrNull?.let {
-                current = current.copy(rotationOffset = it)
-            }
-            val retentionGrace = jsonElement["retentionGracePeriodSec"]?.jsonPrimitive?.intOrNull
-                ?: jsonElement["retention_grace_sec"]?.jsonPrimitive?.intOrNull
-            if (retentionGrace != null) {
-                current = current.copy(retentionGracePeriodSec = retentionGrace.coerceIn(0, 3600))
-            }
+
+            facing?.let { current = current.copy(facing = it) }
+            targetWidth?.let { current = current.copy(targetWidth = it) }
+            targetHeight?.let { current = current.copy(targetHeight = it) }
+            targetFps?.let { current = current.copy(targetFps = it.coerceIn(1, 60)) }
+            jpegQuality?.let { current = current.copy(jpegQuality = it) }
+            rotationOffset?.let { current = current.copy(rotationOffset = it) }
+            retentionGrace?.let { current = current.copy(retentionGracePeriodSec = it) }
 
             val updated = runBlocking {
                 val res = cameraController.updateConfig(current)
