@@ -130,6 +130,19 @@ public final class Settings {
         return clamp(getInt(KEY_MJPEG_FPS, DEFAULT_MJPEG_FPS), 1, 30);
     }
 
+    /** Persist a requested preview size as "WxH" (closest supported size wins). */
+    public void setResolution(int width, int height) {
+        prefs.edit().putString(KEY_RESOLUTION, width + "x" + height).commit();
+    }
+
+    public void setJpegQuality(int quality) {
+        prefs.edit().putString(KEY_JPEG_QUALITY, String.valueOf(clamp(quality, 10, 100))).commit();
+    }
+
+    public void setMjpegFps(int fps) {
+        prefs.edit().putString(KEY_MJPEG_FPS, String.valueOf(clamp(fps, 1, 30))).commit();
+    }
+
     /**
      * Whether the MCP endpoint is served. Off by default: it is an additional
      * remote-control surface, so it should be opted into rather than exposed to

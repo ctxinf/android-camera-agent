@@ -62,7 +62,7 @@ curl --request POST http://PHONE_IP:8080/api/camera \
 
 启用 HTTP 基本鉴权后，在 curl 中加 `--user YOUR_USERNAME`，随后按提示输入密码；浏览器打开图片时也会要求登录。
 
-8.0+ 版的 `/api/camera` 还接受 `targetWidth`、`targetHeight`、`targetFps`、`jpegQuality`、`rotationOffset`、`retentionGracePeriodSec` 等字段，并提供 `POST /api/v1/warmup`（例如 `{"durationSec":5}`）和 `GET /health`。Legacy 的 HTTP 相机配置接口只用于切换镜头。具体参数以所装版本的应用内接口说明和 MCP 工具声明为准。
+两个版本的 `/api/camera` 都接受相机配置字段（`facing`、`targetWidth`、`targetHeight`、`targetFps`、`jpegQuality`、`rotationOffset`），`GET /api/camera` 在两个版本都返回完整当前配置。Legacy 注意：`targetFps` 实际生效上限为 30（其帧率上限，响应返回实际生效值），`rotationOffset` 按四分之一圈取整（0/90/180/270），与机身旋转按钮一致。8.0+ 版还接受 `retentionGracePeriodSec`，并提供 `POST /api/v1/warmup`（例如 `{"durationSec":5}`）和 `GET /health`。具体参数以所装版本的应用内接口说明和 MCP 工具声明为准。
 
 两个版本都支持在 `/snapshot.jpg` 与 `/video.mjpeg` 上用查询参数传**临时相机设置**：`facing`（`back`/`front`）、`targetWidth`、`targetHeight`、`targetFps`、`jpegQuality`、`rotationOffset`（8.0+ 还支持 `facing=external`）。它们只对本次请求生效，不改设备保存的配置；参数不合法返回 `400`。带临时设置的视频流运行期间，当前会话使用这些设置，流结束后恢复保存的配置。
 

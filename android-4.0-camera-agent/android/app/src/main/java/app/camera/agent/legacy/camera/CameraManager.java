@@ -1201,7 +1201,10 @@ public class CameraManager {
      * setDisplayOrientation() cannot be called while preview is running.
      */
     public void setRotationOffset(int degrees) {
-        int v = ((degrees % 360) + 360) % 360;
+        // rotateNv21 transposes pixels, so only quarter turns exist on this
+        // path; snap like Settings.rotationOffset() does instead of letting
+        // a 45-degree offset fall into the 270-degree branch.
+        int v = ((((degrees / 90) * 90) % 360) + 360) % 360;
         if (v == rotationOffset) {
             return;
         }

@@ -686,8 +686,36 @@ public class HttpServer implements Runnable {
         java.util.Map<String, Object> data = app.camera.agent.legacy.json.Json.map();
         data.put("enabled", Boolean.valueOf(settings.cameraEnabled()));
         data.put("facing", settings.cameraFacing() == 1 ? "front" : "back");
+        data.put("targetWidth", Integer.valueOf(settings.resolutionWidth()));
+        data.put("targetHeight", Integer.valueOf(settings.resolutionHeight()));
+        data.put("targetFps", Integer.valueOf(settings.mjpegFps()));
+        data.put("jpegQuality", Integer.valueOf(settings.jpegQuality()));
+        data.put("rotationOffset", Integer.valueOf(settings.rotationOffset()));
         data.put("front_camera_disabled", Boolean.valueOf(settings.frontCameraDisabled()));
         sendJson(out, 200, app.camera.agent.legacy.json.Json.write(data));
+    }
+
+    /**
+     * Integer field from a config-update body: null when absent, the value
+     * when integral, or {@link Integer#MIN_VALUE} as a sentinel the caller
+     * turns into a 400 when the field is present but not an integer.
+     */
+    private static Integer configInt(java.util.Map<String, Object> data, String key) {
+        Object v = data.get(key);
+        if (v == null) {
+            return null;
+        }
+        if (v instanceof Long) {
+            long n = ((Long) v).longValue();
+            return (n >= Integer.MIN_VALUE + 1 && n <= Integer.MAX_VALUE)
+                    ? Integer.valueOf((int) n) : Integer.valueOf(Integer.MIN_VALUE);
+        }
+        if (v instanceof Double) {
+            double d = ((Double) v).doubleValue();
+            return (d == Math.floor(d) && d >= Integer.MIN_VALUE + 1 && d <= Integer.MAX_VALUE)
+                    ? Integer.valueOf((int) d) : Integer.valueOf(Integer.MIN_VALUE);
+        }
+        return Integer.valueOf(Integer.MIN_VALUE);
     }
 
     /** POST {"enabled":bool,"facing":"front|back"}; either field is optional. */
@@ -710,6 +738,49 @@ public class HttpServer implements Runnable {
                 }
                 settings.setCameraFacing("front".equals(facing) ? 1 : 0);
                 cameraManager.setFacing(settings.cameraFacing());
+            }
+            Integer width = configInt(data, "targetWidth");
+            Integer height = configInt(data, "targetHeight");
+            Integer fps = configInt(data, "targetFps");
+            Integer quality = configInt(data, "jpegQuality");
+            Integer rotation = configInt(data, "rotationOffset");
+            if (width != null && (width.intValue() == Integer.MIN_VALUE
+                    || width.intValue() < 16 || width.intValue() > 16384)) {
+                sendError(out, 400, "targetWidth must be an integer between 16 and 16384"); return;
+            }
+            if (height != null && (height.intValue() == Integer.MIN_VALUE
+                    || height.intValue() < 16 || height.intValue() > 16384)) {
+                sendError(out, 400, "targetHeight must be an integer between 16 and 16384"); return;
+            }
+            if (fps != null && (fps.intValue() == Integer.MIN_VALUE
+                    || fps.intValue() < 1 || fps.intValue() > 240)) {
+                sendError(out, 400, "targetFps must be an integer between 1 and 240"); return;
+            }
+            if (quality != null && (quality.intValue() == Integer.MIN_VALUE
+                    || quality.intValue() < 10 || quality.intValue() > 100)) {
+                sendError(out, 400, "jpegQuality must be an integer between 10 and 100"); return;
+            }
+            if (rotation != null && (rotation.intValue() == Integer.MIN_VALUE
+                    || rotation.intValue() < -360 || rotation.intValue() > 360)) {
+                sendError(out, 400, "rotationOffset must be an integer between -360 and 360"); return;
+            }
+            if (width != null || height != null) {
+                int w = width != null ? width.intValue() : settings.resolutionWidth();
+                int h = height != null ? height.intValue() : settings.resolutionHeight();
+                settings.setResolution(w, h);
+                cameraManager.setPreviewSize(w, h);
+            }
+            if (fps != null) {
+                // Stored value clamps to the 1..30 range this app paces at;
+                // the response reports the effective value.
+                settings.setMjpegFps(fps.intValue());
+            }
+            if (quality != null) {
+                settings.setJpegQuality(quality.intValue());
+            }
+            if (rotation != null) {
+                settings.setRotationOffset(rotation.intValue());
+                cameraManager.setRotationOffset(settings.rotationOffset());
             }
             cameraManager.reconfigure();
             serveCameraConfig(out);
