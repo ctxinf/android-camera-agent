@@ -1,0 +1,5 @@
+CLI 破坏性变更：
+- snapshot 命令改名为 photo（旧名报错并提示新名）；默认文件名 photo-<timestamp>.jpg；override 键 "snapshot" 改为 "photo"，请更新脚本与 config.json。
+- 多 profile：一个配置在 "profiles" 下保存多台设备（各有 endpoint、凭据、override）；用 --profile 或 CAMERA_AGENT_PROFILE 选择，用 `camera-agent --profile <name> auth login` 创建，详见 guide。
+- 配置重写现在原样保留 profiles 与未知键。
+设备 HTTP API 不变。

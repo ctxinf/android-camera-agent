@@ -2,7 +2,7 @@
 
 A small cross-platform command line client for Android Camera Agent
 devices. It talks to a device over its HTTP API: check status, grab
-snapshots, switch lenses, and wake the camera — from a terminal or
+photos, switch lenses, and wake the camera — from a terminal or
 a script.
 
 Pure Zig (std only), zero external dependencies.
@@ -74,8 +74,8 @@ camera-agent auth login       # interactive: endpoint, username, password
 # the device path prefix in it if it has one):
 camera-agent auth login http://100.101.102.158:8080/cam --user admin
 camera-agent status
-camera-agent snapshot
-camera-agent snapshot -o door.jpg --facing back --width 1920 --quality 90
+camera-agent photo
+camera-agent photo -o door.jpg --facing back --width 1920 --quality 90
 camera-agent video --duration 30 -o clip.avi
 camera-agent config set --facing front
 ```
@@ -87,12 +87,12 @@ camera-agent config set --facing front
 | `camera-agent guide` | Print the quick-start guide |
 | `camera-agent auth login [endpoint] [--user <name>] [--pass <pw>]` | Log in: verify against `/api/status`, then save the config (only on success). Interactive with no arguments; parameters and prompts mix |
 | `camera-agent auth status` | Show saved config and test the connection |
-| `camera-agent auth logout` | Delete the saved config |
+| `camera-agent auth logout` | Forget the saved config; with `--profile`, removes only that profile, otherwise clears the default profile and keeps named ones |
 | `camera-agent status` | Device status (`GET /api/status`) |
-| `camera-agent snapshot [-o <file>] [-q] [--no-overrides] [--facing front\|back] [--width <n>] [--height <n>] [--fps <n>] [--quality <n>] [--rotation <deg>]` | Save a JPEG (`GET /snapshot.jpg`); default `snapshot-<timestamp>.jpg`. Camera options are temporary: they apply to this capture only and do not change the device configuration. Prints the effective parameters first (device configuration merged with the temporary options), then the result with the time taken; `-q`/`--quiet` silences all output |
-| `camera-agent video [-o <file>] [-q] [--no-overrides] [--duration <s>] [--frames <n>] [camera options]` | Record the MJPEG stream (`GET /video.mjpeg`) to a file as AVI (MJPG) with the measured frame rate, so players pace and seek correctly; default 10s to `video-<timestamp>.avi` (local time), stops at whichever of `--duration`/`--frames` comes first. `--format mjpeg` writes bare back-to-back JPEG frames instead. Camera options are temporary, as with snapshot. Prints the effective parameters before recording and the result (frames, size, time, fps) after; `-q`/`--quiet` silences all output |
+| `camera-agent photo [-o <file>] [-q] [--no-overrides] [--facing front\|back] [--width <n>] [--height <n>] [--fps <n>] [--quality <n>] [--rotation <deg>]` | Save a JPEG photo (`GET /snapshot.jpg`); default `photo-<timestamp>.jpg`. Camera options are temporary: they apply to this capture only and do not change the device configuration. Prints the effective parameters first (device configuration merged with the temporary options), then the result with the time taken; `-q`/`--quiet` silences all output |
+| `camera-agent video [-o <file>] [-q] [--no-overrides] [--duration <s>] [--frames <n>] [camera options]` | Record the MJPEG stream (`GET /video.mjpeg`) to a file as AVI (MJPG) with the measured frame rate, so players pace and seek correctly; default 10s to `video-<timestamp>.avi` (local time), stops at whichever of `--duration`/`--frames` comes first. `--format mjpeg` writes bare back-to-back JPEG frames instead. Camera options are temporary, as with photo. Prints the effective parameters before recording and the result (frames, size, time, fps) after; `-q`/`--quiet` silences all output |
 
-Before a snapshot or recording, the CLI fetches the device
+Before a photo or recording, the CLI fetches the device
 configuration (`GET /api/camera`) and prints the effective parameters
 step by step — endpoint, output file, and the merged camera settings,
 with temporary options marked `(temporary)` — then reports the result
@@ -119,7 +119,7 @@ supported way for agents and scripts), then verify with
     "quality": 95,
     "out": "~/pics/camera/",
     "video": { "fps": 10 },
-    "snapshot": { "quality": 100 }
+    "photo": { "quality": 100 }
   }
 }
 ```
@@ -135,24 +135,60 @@ expands to the home directory; the directory must already exist
 `-o` flag > `override.<command>.out` > `override.out` >
 timestamped name in the current directory; the `Output:` line
 marks override-sourced paths `(default)`. Shared fields
-apply to both commands; the `snapshot`/`video` sub-objects refine
+apply to both commands; the `photo`/`video` sub-objects refine
 them per command. Precedence per field: command-line flag >
 `override.<command>` > `override` > device configuration. The
 pre-capture printout marks each value's source: `(temporary)` for
 flags, `(default)` for overrides, unmarked for device values.
 `--no-overrides` skips the override layer for one capture. An
 invalid override (unknown key, out-of-range value) fails
-snapshot/video with the field named; other commands keep working,
+photo/video with the field named; other commands keep working,
 and `auth status` reports the problem. Overrides are client-side
 only: they never change the device's stored configuration, and
 re-running `auth login` preserves them.
+
+### Profiles (multiple devices)
+
+One config file can hold several devices. The top-level
+`endpoint`/`user`/`pass`/`override` are the default profile;
+named profiles live under `"profiles"`, each with its own
+endpoint, credentials and override:
+
+```json
+{
+  "endpoint": "http://100.101.102.158:8080",
+  "user": null,
+  "pass": null,
+  "profiles": {
+    "porch": {
+      "endpoint": "http://100.101.102.159:8080",
+      "user": "cam",
+      "pass": "secret",
+      "override": { "rotation": 180, "out": "~/pics/porch/" }
+    }
+  }
+}
+```
+
+Select one with the global `--profile` flag (before the command)
+or `CAMERA_AGENT_PROFILE`; `--endpoint` still overrides the
+endpoint for one run. Create or update a profile by logging in
+with it (`camera-agent --profile porch auth login <endpoint>`);
+`auth status` lists the profiles and marks the active one;
+`auth logout` removes the selected profile, or clears the
+default profile while keeping named ones. Profile names are
+letters, digits, `.`, `_` and `-`, starting with a letter or
+digit. There are no profile management commands: edit the JSON
+directly (the supported way for agents), or create profiles via
+login. Rewriting the config (login/logout) preserves profiles
+and any other keys it does not own.
 | `camera-agent config get` | Current camera configuration (`GET /api/camera`) |
 | `camera-agent config set [--facing front\|back] [--width <n>] [--height <n>] [--fps <n>] [--quality <n>] [--rotation <deg>]` | Update configuration (`POST /api/camera`); only given fields are sent |
 | `camera-agent warmup [--duration <s>]` | Wake the camera (`POST /api/v1/warmup`, default 5s) |
 | `camera-agent version` | Print the CLI version (same as `--version`) |
 
-Global options (before the command): `--endpoint <url>`. Every
-command accepts `--help`.
+Global options (before the command): `--endpoint <url>`,
+`--profile <name>`. Every command accepts `--help`.
 
 Exit codes: `0` success, `1` device/connection error, `2` usage error.
 

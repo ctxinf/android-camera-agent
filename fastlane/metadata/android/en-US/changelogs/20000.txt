@@ -1,0 +1,5 @@
+Breaking CLI changes:
+- snapshot renamed to photo (old name errors with a pointer). Default files: photo-<timestamp>.jpg. Override key "snapshot" is now "photo" — update scripts and config.json.
+- Profiles: several devices in one config under "profiles" (own endpoint, credentials, override). Select with --profile or CAMERA_AGENT_PROFILE; create via `--profile <name> auth login`. See `camera-agent guide`.
+- Config rewrites preserve profiles and unknown keys verbatim.
+Device HTTP API unchanged.

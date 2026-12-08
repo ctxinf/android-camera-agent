@@ -59,38 +59,161 @@ const Config = struct {
     /// shared fields plus per-command refinements. Edited by hand
     /// (or by an agent) in config.json; see `camera-agent guide`.
     ov_shared: CaptureOptions = .{},
-    ov_snapshot: CaptureOptions = .{},
+    ov_photo: CaptureOptions = .{},
     ov_video: CaptureOptions = .{},
     ov_facing_shared: ?[]u8 = null,
-    ov_facing_snapshot: ?[]u8 = null,
+    ov_facing_photo: ?[]u8 = null,
     ov_facing_video: ?[]u8 = null,
     /// Output-location defaults (override.out): a value ending
     /// in '/' is a directory for timestamped names, anything
     /// else is the exact file path.
     ov_out_shared: ?[]u8 = null,
-    ov_out_snapshot: ?[]u8 = null,
+    ov_out_photo: ?[]u8 = null,
     ov_out_video: ?[]u8 = null,
     /// Validation problem with the override object, if any. Only
-    /// snapshot/video enforce it; other commands keep working.
+    /// photo/video enforce it; other commands keep working.
     override_error: ?[]u8 = null,
     /// The override object re-serialized, so `auth login` rewriting
     /// the config file preserves it (even when currently invalid).
     override_raw: ?[]u8 = null,
+
+    /// Selected profile name; null = the root (default) profile.
+    /// The endpoint/user/pass/override fields above always hold
+    /// the ACTIVE profile's values.
+    profile_name: ?[]u8 = null,
+    /// A profile was selected but is not in the config file.
+    profile_missing: bool = false,
+    /// Bookkeeping so rewriting the config file (auth login /
+    /// logout) preserves everything it does not own: the root
+    /// profile's stored fields, every named profile, and
+    /// unknown top-level keys verbatim.
+    root_endpoint: ?[]u8 = null,
+    root_user: ?[]u8 = null,
+    root_pass: ?[]u8 = null,
+    root_override_raw: ?[]u8 = null,
+    root_extra_raw: ?[]u8 = null,
+    profiles: []ProfileEntry = &.{},
 
     fn deinit(self: *Config, alloc: Allocator) void {
         if (self.endpoint) |v| alloc.free(v);
         if (self.user) |v| alloc.free(v);
         if (self.pass) |v| alloc.free(v);
         if (self.ov_facing_shared) |v| alloc.free(v);
-        if (self.ov_facing_snapshot) |v| alloc.free(v);
+        if (self.ov_facing_photo) |v| alloc.free(v);
         if (self.ov_facing_video) |v| alloc.free(v);
         if (self.ov_out_shared) |v| alloc.free(v);
-        if (self.ov_out_snapshot) |v| alloc.free(v);
+        if (self.ov_out_photo) |v| alloc.free(v);
         if (self.ov_out_video) |v| alloc.free(v);
         if (self.override_error) |v| alloc.free(v);
         if (self.override_raw) |v| alloc.free(v);
+        if (self.profile_name) |v| alloc.free(v);
+        if (self.root_endpoint) |v| alloc.free(v);
+        if (self.root_user) |v| alloc.free(v);
+        if (self.root_pass) |v| alloc.free(v);
+        if (self.root_override_raw) |v| alloc.free(v);
+        if (self.root_extra_raw) |v| alloc.free(v);
+        for (self.profiles) |*pe| pe.deinit(alloc);
+        if (self.profiles.len > 0) alloc.free(self.profiles);
     }
 };
+
+/// One named profile from the config file's "profiles" object.
+/// endpoint/user/pass/override_raw mirror the root fields;
+/// extra_raw preserves unknown keys inside the entry verbatim,
+/// and raw_value preserves a non-object entry as-is.
+const ProfileEntry = struct {
+    name: []u8,
+    endpoint: ?[]u8 = null,
+    user: ?[]u8 = null,
+    pass: ?[]u8 = null,
+    override_raw: ?[]u8 = null,
+    extra_raw: ?[]u8 = null,
+    raw_value: ?[]u8 = null,
+
+    fn deinit(self: *ProfileEntry, alloc: Allocator) void {
+        alloc.free(self.name);
+        if (self.endpoint) |v| alloc.free(v);
+        if (self.user) |v| alloc.free(v);
+        if (self.pass) |v| alloc.free(v);
+        if (self.override_raw) |v| alloc.free(v);
+        if (self.extra_raw) |v| alloc.free(v);
+        if (self.raw_value) |v| alloc.free(v);
+    }
+};
+
+fn validProfileName(name: []const u8) bool {
+    if (name.len == 0 or name.len > 64) return false;
+    if (!std.ascii.isAlphanumeric(name[0])) return false;
+    if (std.mem.indexOf(u8, name, "..") != null) return false;
+    for (name) |c| {
+        if (!std.ascii.isAlphanumeric(c) and c != '.' and c != '_' and c != '-') return false;
+    }
+    return true;
+}
+
+fn findProfile(cfg: *const Config, name: []const u8) ?*ProfileEntry {
+    for (cfg.profiles) |*pe| {
+        if (std.mem.eql(u8, pe.name, name)) return pe;
+    }
+    return null;
+}
+
+/// Serialize the entries of `obj` whose keys are not in `known`
+/// as `"key": value` fragments joined with ",\n" (null when
+/// none). This is how unknown config keys survive a rewrite.
+fn extraEntriesRaw(alloc: Allocator, obj: std.json.ObjectMap, known: []const []const u8) ?[]u8 {
+    var list: std.ArrayList(u8) = .empty;
+    defer list.deinit(alloc);
+    var first = true;
+    var it = obj.iterator();
+    while (it.next()) |entry| {
+        const key = entry.key_ptr.*;
+        var is_known = false;
+        for (known) |k| {
+            if (std.mem.eql(u8, key, k)) {
+                is_known = true;
+                break;
+            }
+        }
+        if (is_known) continue;
+        const key_e = jsonEscape(alloc, key) catch return null;
+        defer alloc.free(key_e);
+        const val_s = std.json.Stringify.valueAlloc(alloc, entry.value_ptr.*, .{ .whitespace = .indent_2 }) catch return null;
+        defer alloc.free(val_s);
+        if (!first) list.appendSlice(alloc, ",\n") catch return null;
+        first = false;
+        list.print(alloc, "\"{s}\": {s}", .{ key_e, val_s }) catch return null;
+    }
+    if (first) return null;
+    return list.toOwnedSlice(alloc) catch null;
+}
+
+/// Deep-copy the rewrite bookkeeping (profile selection, root
+/// fields, profiles, unknown keys, active override) so
+/// `auth login` can build a fresh Config without losing data.
+fn cloneBookkeeping(alloc: Allocator, dst: *Config, src: *const Config) void {
+    if (src.profile_name) |n| dst.profile_name = alloc.dupe(u8, n) catch null;
+    if (src.root_endpoint) |v| dst.root_endpoint = alloc.dupe(u8, v) catch null;
+    if (src.root_user) |v| dst.root_user = alloc.dupe(u8, v) catch null;
+    if (src.root_pass) |v| dst.root_pass = alloc.dupe(u8, v) catch null;
+    if (src.root_override_raw) |v| dst.root_override_raw = alloc.dupe(u8, v) catch null;
+    if (src.root_extra_raw) |v| dst.root_extra_raw = alloc.dupe(u8, v) catch null;
+    if (src.override_raw) |v| dst.override_raw = alloc.dupe(u8, v) catch null;
+    if (src.profiles.len > 0) {
+        var entries: std.ArrayList(ProfileEntry) = .empty;
+        for (src.profiles) |*pe| {
+            var copy = ProfileEntry{ .name = alloc.dupe(u8, pe.name) catch continue };
+            if (pe.endpoint) |v| copy.endpoint = alloc.dupe(u8, v) catch null;
+            if (pe.user) |v| copy.user = alloc.dupe(u8, v) catch null;
+            if (pe.pass) |v| copy.pass = alloc.dupe(u8, v) catch null;
+            if (pe.override_raw) |v| copy.override_raw = alloc.dupe(u8, v) catch null;
+            if (pe.extra_raw) |v| copy.extra_raw = alloc.dupe(u8, v) catch null;
+            if (pe.raw_value) |v| copy.raw_value = alloc.dupe(u8, v) catch null;
+            entries.append(alloc, copy) catch copy.deinit(alloc);
+        }
+        dst.profiles = entries.toOwnedSlice(alloc) catch &.{};
+    }
+}
 
 fn configDirPath(alloc: Allocator) ![]u8 {
     const home = std.process.getEnvVarOwned(alloc, "HOME") catch
@@ -335,12 +458,12 @@ fn parseOverrideFields(
         if (matched) continue;
         // Nested per-command objects are handled by loadOverrides.
         if (std.mem.eql(u8, path, "override") and
-            (std.mem.eql(u8, key, "snapshot") or std.mem.eql(u8, key, "video")))
+            (std.mem.eql(u8, key, "photo") or std.mem.eql(u8, key, "video")))
         {
             continue;
         }
         err_msg.* = std.fmt.allocPrint(alloc, "unknown key '{s}.{s}' (want facing, width, height, fps, quality, rotation, out{s})", .{
-            path, key, if (std.mem.eql(u8, path, "override")) ", snapshot, video" else "",
+            path, key, if (std.mem.eql(u8, path, "override")) ", photo, video" else "",
         }) catch null;
         return error.InvalidOverride;
     }
@@ -356,8 +479,8 @@ fn loadOverrides(alloc: Allocator, cfg: *Config, obj: std.json.ObjectMap) void {
         return;
     };
     if (v == .object) {
-        if (v.object.get("snapshot")) |sv| {
-            cfg.ov_snapshot = parseOverrideFields(alloc, sv, "override.snapshot", &cfg.ov_facing_snapshot, &cfg.ov_out_snapshot, &msg) catch {
+        if (v.object.get("photo")) |sv| {
+            cfg.ov_photo = parseOverrideFields(alloc, sv, "override.photo", &cfg.ov_facing_photo, &cfg.ov_out_photo, &msg) catch {
                 cfg.override_error = msg;
                 return;
             };
@@ -386,12 +509,12 @@ fn mergeOptions(primary: CaptureOptions, fallback: CaptureOptions) CaptureOption
 /// The override layer for one command: per-command fields over
 /// shared fields.
 fn commandOverrides(cfg: *const Config, is_video: bool) CaptureOptions {
-    return mergeOptions(if (is_video) cfg.ov_video else cfg.ov_snapshot, cfg.ov_shared);
+    return mergeOptions(if (is_video) cfg.ov_video else cfg.ov_photo, cfg.ov_shared);
 }
 
 /// The override output location for one command.
 fn overrideOut(cfg: *const Config, is_video: bool) ?[]const u8 {
-    return (if (is_video) cfg.ov_out_video else cfg.ov_out_snapshot) orelse cfg.ov_out_shared;
+    return (if (is_video) cfg.ov_out_video else cfg.ov_out_photo) orelse cfg.ov_out_shared;
 }
 
 /// "facing=front, width=1920, fps=10" for the fields that are set.
@@ -424,60 +547,124 @@ fn formatOptions(alloc: Allocator, opts: CaptureOptions, out_val: ?[]const u8) !
     return list.toOwnedSlice(alloc);
 }
 
-fn loadConfigFile(alloc: Allocator, cfg: *Config) void {
+/// Legacy {host, port, prefix} root config: compose an endpoint
+/// string so old configs keep working; the next save rewrites
+/// the file in the new format.
+fn legacyEndpoint(alloc: Allocator, obj: std.json.ObjectMap) ?[]u8 {
+    const host_v = obj.get("host") orelse return null;
+    if (host_v != .string or host_v.string.len == 0) return null;
+    var port: u16 = default_port;
+    if (obj.get("port")) |v| if (v == .integer) {
+        if (v.integer > 0 and v.integer <= 65535) port = @intCast(v.integer);
+    };
+    var prefix: []u8 = alloc.dupe(u8, "") catch return null;
+    defer alloc.free(prefix);
+    if (obj.get("prefix")) |v| if (v == .string) {
+        alloc.free(prefix);
+        prefix = normalizePrefix(alloc, v.string) catch alloc.dupe(u8, "") catch return null;
+    };
+    const host = host_v.string;
+    if (std.mem.indexOfScalar(u8, host, ':') != null and host[0] != '[')
+        return std.fmt.allocPrint(alloc, "http://[{s}]:{d}{s}", .{ host, port, prefix }) catch null;
+    return std.fmt.allocPrint(alloc, "http://{s}:{d}{s}", .{ host, port, prefix }) catch null;
+}
+
+fn applyEndpointString(alloc: Allocator, cfg: *Config, raw: []const u8) void {
+    if (parseEndpoint(alloc, raw)) |ep| {
+        var owned = ep;
+        applyParsedEndpoint(cfg, alloc, &owned);
+        owned.deinit(alloc);
+    } else |_| {}
+}
+
+fn loadConfigFile(alloc: Allocator, cfg: *Config, profile_name: ?[]const u8) void {
+    if (profile_name) |n| cfg.profile_name = alloc.dupe(u8, n) catch null;
     const path = configFilePath(alloc) catch return;
     defer alloc.free(path);
-    const data = std.fs.cwd().readFileAlloc(alloc, path, 64 * 1024) catch return;
+    const data = std.fs.cwd().readFileAlloc(alloc, path, 256 * 1024) catch return;
     defer alloc.free(data);
     const parsed = std.json.parseFromSlice(std.json.Value, alloc, data, .{}) catch return;
     defer parsed.deinit();
     if (parsed.value != .object) return;
     const obj = parsed.value.object;
 
+    // Root (default) profile bookkeeping.
+    if (obj.get("endpoint")) |v| if (v == .string) {
+        cfg.root_endpoint = alloc.dupe(u8, v.string) catch null;
+    };
     if (obj.get("user")) |v| if (v == .string) {
-        cfg.user = alloc.dupe(u8, v.string) catch null;
+        cfg.root_user = alloc.dupe(u8, v.string) catch null;
     };
     if (obj.get("pass")) |v| if (v == .string) {
-        cfg.pass = alloc.dupe(u8, v.string) catch null;
+        cfg.root_pass = alloc.dupe(u8, v.string) catch null;
     };
+    if (obj.get("override")) |v| {
+        cfg.root_override_raw = std.json.Stringify.valueAlloc(alloc, v, .{ .whitespace = .indent_2 }) catch null;
+    }
+    if (cfg.root_endpoint == null) {
+        if (legacyEndpoint(alloc, obj)) |composed| cfg.root_endpoint = composed;
+    }
 
-    loadOverrides(alloc, cfg, obj);
+    // Named profiles.
+    var profiles_obj: ?std.json.ObjectMap = null;
+    if (obj.get("profiles")) |v| if (v == .object) {
+        profiles_obj = v.object;
+    };
+    if (profiles_obj) |pobj| {
+        var entries: std.ArrayList(ProfileEntry) = .empty;
+        var it = pobj.iterator();
+        while (it.next()) |entry| {
+            var pe = ProfileEntry{ .name = alloc.dupe(u8, entry.key_ptr.*) catch continue };
+            const val = entry.value_ptr.*;
+            if (val == .object) {
+                const eo = val.object;
+                if (eo.get("endpoint")) |v| if (v == .string) {
+                    pe.endpoint = alloc.dupe(u8, v.string) catch null;
+                };
+                if (eo.get("user")) |v| if (v == .string) {
+                    pe.user = alloc.dupe(u8, v.string) catch null;
+                };
+                if (eo.get("pass")) |v| if (v == .string) {
+                    pe.pass = alloc.dupe(u8, v.string) catch null;
+                };
+                if (eo.get("override")) |v| {
+                    pe.override_raw = std.json.Stringify.valueAlloc(alloc, v, .{ .whitespace = .indent_2 }) catch null;
+                }
+                pe.extra_raw = extraEntriesRaw(alloc, eo, &.{ "endpoint", "user", "pass", "override" });
+            } else {
+                pe.raw_value = std.json.Stringify.valueAlloc(alloc, val, .{ .whitespace = .indent_2 }) catch null;
+            }
+            entries.append(alloc, pe) catch pe.deinit(alloc);
+        }
+        cfg.profiles = entries.toOwnedSlice(alloc) catch &.{};
+    }
 
-    if (obj.get("endpoint")) |v| if (v == .string) {
-        if (parseEndpoint(alloc, v.string)) |ep| {
-            var owned = ep;
-            applyParsedEndpoint(cfg, alloc, &owned);
-            owned.deinit(alloc);
-            return;
-        } else |_| {}
-    };
-
-    // Legacy format {host, port, prefix}: compose an endpoint so old
-    // configs keep working; the next `auth login` rewrites the file
-    // in the new format.
-    const host_v = obj.get("host") orelse return;
-    if (host_v != .string or host_v.string.len == 0) return;
-    var port: u16 = default_port;
-    if (obj.get("port")) |v| if (v == .integer) {
-        if (v.integer > 0 and v.integer <= 65535) port = @intCast(v.integer);
-    };
-    var prefix: []u8 = alloc.dupe(u8, "") catch return;
-    defer alloc.free(prefix);
-    if (obj.get("prefix")) |v| if (v == .string) {
-        alloc.free(prefix);
-        prefix = normalizePrefix(alloc, v.string) catch alloc.dupe(u8, "") catch return;
-    };
-    const host = host_v.string;
-    const composed = if (std.mem.indexOfScalar(u8, host, ':') != null and host[0] != '[')
-        std.fmt.allocPrint(alloc, "http://[{s}]:{d}{s}", .{ host, port, prefix }) catch return
+    // Unknown top-level keys survive rewrites verbatim. A
+    // malformed (non-object) "profiles" value is preserved
+    // this way too, and simply ignored as profiles.
+    cfg.root_extra_raw = if (profiles_obj != null)
+        extraEntriesRaw(alloc, obj, &.{ "endpoint", "user", "pass", "override", "profiles", "host", "port", "prefix" })
     else
-        std.fmt.allocPrint(alloc, "http://{s}:{d}{s}", .{ host, port, prefix }) catch return;
-    defer alloc.free(composed);
-    if (parseEndpoint(alloc, composed)) |ep| {
-        var owned = ep;
-        applyParsedEndpoint(cfg, alloc, &owned);
-        owned.deinit(alloc);
-    } else |_| {}
+        extraEntriesRaw(alloc, obj, &.{ "endpoint", "user", "pass", "override", "host", "port", "prefix" });
+
+    // Resolve the active profile into cfg's live fields.
+    if (cfg.profile_name) |name| {
+        const entry = findProfile(cfg, name) orelse {
+            cfg.profile_missing = true;
+            return;
+        };
+        if (entry.user) |u| cfg.user = alloc.dupe(u8, u) catch null;
+        if (entry.pass) |p| cfg.pass = alloc.dupe(u8, p) catch null;
+        if (entry.endpoint) |raw| applyEndpointString(alloc, cfg, raw);
+        if (profiles_obj) |pobj| {
+            if (pobj.get(name)) |ev| if (ev == .object) loadOverrides(alloc, cfg, ev.object);
+        }
+        return;
+    }
+    if (cfg.root_user) |u| cfg.user = alloc.dupe(u8, u) catch null;
+    if (cfg.root_pass) |p| cfg.pass = alloc.dupe(u8, p) catch null;
+    loadOverrides(alloc, cfg, obj);
+    if (cfg.root_endpoint) |raw| applyEndpointString(alloc, cfg, raw);
 }
 
 fn applyEnv(alloc: Allocator, cfg: *Config) void {
@@ -517,6 +704,60 @@ fn jsonEscape(alloc: Allocator, s: []const u8) ![]u8 {
     return list.toOwnedSlice(alloc);
 }
 
+fn strFrag(alloc: Allocator, key: []const u8, value: []const u8) ![]u8 {
+    const e = try jsonEscape(alloc, value);
+    defer alloc.free(e);
+    return std.fmt.allocPrint(alloc, "\"{s}\": \"{s}\"", .{ key, e });
+}
+
+fn nullableStrFrag(alloc: Allocator, key: []const u8, value: ?[]const u8) ![]u8 {
+    if (value) |v| return strFrag(alloc, key, v);
+    return std.fmt.allocPrint(alloc, "\"{s}\": null", .{key});
+}
+
+/// One profile entry as `"name": { ... }` (or verbatim for a
+/// non-object entry). When `active` is set, the entry's fields
+/// come from the live config (auth login may have updated them).
+fn profileEntryText(alloc: Allocator, pe: *const ProfileEntry, active: ?*const Config) ![]u8 {
+    const name_e = try jsonEscape(alloc, pe.name);
+    defer alloc.free(name_e);
+    if (pe.raw_value) |raw| {
+        if (active == null) return std.fmt.allocPrint(alloc, "\"{s}\": {s}", .{ name_e, raw });
+    }
+    const endpoint = if (active) |c| c.endpoint else pe.endpoint;
+    const user = if (active) |c| c.user else pe.user;
+    const pass = if (active) |c| c.pass else pe.pass;
+    const override_raw = if (active) |c| c.override_raw else pe.override_raw;
+
+    var frags: std.ArrayList([]u8) = .empty;
+    defer {
+        for (frags.items) |f| alloc.free(f);
+        frags.deinit(alloc);
+    }
+    if (endpoint) |e| try frags.append(alloc, try strFrag(alloc, "endpoint", e));
+    if (endpoint != null or user != null) try frags.append(alloc, try nullableStrFrag(alloc, "user", user));
+    if (endpoint != null or pass != null) try frags.append(alloc, try nullableStrFrag(alloc, "pass", pass));
+    if (override_raw) |raw| try frags.append(alloc, try std.fmt.allocPrint(alloc, "\"override\": {s}", .{raw}));
+    if (pe.extra_raw) |extra| try frags.append(alloc, try alloc.dupe(u8, extra));
+
+    var list: std.ArrayList(u8) = .empty;
+    errdefer list.deinit(alloc);
+    try list.print(alloc, "\"{s}\": {{", .{name_e});
+    for (frags.items, 0..) |f, idx| {
+        if (idx > 0) try list.appendSlice(alloc, ",");
+        try list.appendSlice(alloc, "\n      ");
+        try list.appendSlice(alloc, f);
+    }
+    if (frags.items.len > 0) try list.appendSlice(alloc, "\n    ");
+    try list.appendSlice(alloc, "}");
+    return list.toOwnedSlice(alloc);
+}
+
+/// Rewrite the config file from the live config plus its
+/// bookkeeping: the root section reflects the root profile,
+/// the profiles section every named profile, and unknown keys
+/// are written back verbatim. Nothing the CLI does not own is
+/// dropped.
 fn saveConfig(alloc: Allocator, cfg: *const Config) !void {
     const dir = try configDirPath(alloc);
     defer alloc.free(dir);
@@ -524,30 +765,60 @@ fn saveConfig(alloc: Allocator, cfg: *const Config) !void {
     const path = try configFilePath(alloc);
     defer alloc.free(path);
 
-    const endpoint_e = try jsonEscape(alloc, cfg.endpoint orelse "");
-    defer alloc.free(endpoint_e);
+    const active_is_root = cfg.profile_name == null;
+    const r_endpoint = if (active_is_root) cfg.endpoint else cfg.root_endpoint;
+    const r_user = if (active_is_root) cfg.user else cfg.root_user;
+    const r_pass = if (active_is_root) cfg.pass else cfg.root_pass;
+    const r_override = if (active_is_root) cfg.override_raw else cfg.root_override_raw;
+
+    var frags: std.ArrayList([]u8) = .empty;
+    defer {
+        for (frags.items) |f| alloc.free(f);
+        frags.deinit(alloc);
+    }
+    if (r_endpoint) |e| try frags.append(alloc, try strFrag(alloc, "endpoint", e));
+    if (r_endpoint != null or r_user != null) try frags.append(alloc, try nullableStrFrag(alloc, "user", r_user));
+    if (r_endpoint != null or r_pass != null) try frags.append(alloc, try nullableStrFrag(alloc, "pass", r_pass));
+    if (r_override) |raw| try frags.append(alloc, try std.fmt.allocPrint(alloc, "\"override\": {s}", .{raw}));
+
+    if (cfg.profiles.len > 0 or cfg.profile_name != null) {
+        var plist: std.ArrayList(u8) = .empty;
+        errdefer plist.deinit(alloc);
+        try plist.appendSlice(alloc, "\"profiles\": {");
+        var first = true;
+        var wrote_active = false;
+        for (cfg.profiles) |*pe| {
+            if (!first) try plist.appendSlice(alloc, ",");
+            first = false;
+            const is_active = cfg.profile_name != null and std.mem.eql(u8, pe.name, cfg.profile_name.?);
+            if (is_active) wrote_active = true;
+            const text = try profileEntryText(alloc, pe, if (is_active) cfg else null);
+            defer alloc.free(text);
+            try plist.appendSlice(alloc, "\n    ");
+            try plist.appendSlice(alloc, text);
+        }
+        if (cfg.profile_name != null and !wrote_active) {
+            if (!first) try plist.appendSlice(alloc, ",");
+            const pe = ProfileEntry{ .name = cfg.profile_name.? };
+            const text = try profileEntryText(alloc, &pe, cfg);
+            defer alloc.free(text);
+            try plist.appendSlice(alloc, "\n    ");
+            try plist.appendSlice(alloc, text);
+        }
+        try plist.appendSlice(alloc, "\n  }");
+        try frags.append(alloc, try plist.toOwnedSlice(alloc));
+    }
+    if (cfg.root_extra_raw) |extra| try frags.append(alloc, try alloc.dupe(u8, extra));
 
     var list: std.ArrayList(u8) = .empty;
     defer list.deinit(alloc);
-    try list.print(alloc, "{{\n  \"endpoint\": \"{s}\",\n", .{endpoint_e});
-    if (cfg.user) |u| {
-        const e = try jsonEscape(alloc, u);
-        defer alloc.free(e);
-        try list.print(alloc, "  \"user\": \"{s}\",\n", .{e});
-    } else {
-        try list.appendSlice(alloc, "  \"user\": null,\n");
+    try list.appendSlice(alloc, "{\n");
+    for (frags.items, 0..) |f, idx| {
+        if (idx > 0) try list.appendSlice(alloc, ",\n");
+        try list.appendSlice(alloc, "  ");
+        try list.appendSlice(alloc, f);
     }
-    if (cfg.pass) |p| {
-        const e = try jsonEscape(alloc, p);
-        defer alloc.free(e);
-        try list.print(alloc, "  \"pass\": \"{s}\"{s}\n", .{ e, if (cfg.override_raw != null) "," else "" });
-    } else {
-        try list.print(alloc, "  \"pass\": null{s}\n", .{if (cfg.override_raw != null) "," else ""});
-    }
-    if (cfg.override_raw) |raw| {
-        try list.print(alloc, "  \"override\": {s}\n", .{raw});
-    }
-    try list.appendSlice(alloc, "}\n");
+    try list.appendSlice(alloc, "\n}\n");
 
     const file = try std.fs.cwd().createFile(path, .{ .truncate = true });
     defer file.close();
@@ -557,8 +828,41 @@ fn saveConfig(alloc: Allocator, cfg: *const Config) !void {
     try file.writeAll(list.items);
 }
 
+/// True when nothing would remain in the config file: no root
+/// fields, no profiles, no unknown keys.
+fn configIsEmpty(cfg: *const Config) bool {
+    return cfg.root_endpoint == null and cfg.root_user == null and cfg.root_pass == null and
+        cfg.root_override_raw == null and cfg.profiles.len == 0 and cfg.root_extra_raw == null;
+}
+
+/// Point the live fields back at the root profile (used by
+/// logout after removing a named profile, before saving).
+fn resetActiveToRoot(alloc: Allocator, cfg: *Config) void {
+    if (cfg.endpoint) |v| alloc.free(v);
+    if (cfg.user) |v| alloc.free(v);
+    if (cfg.pass) |v| alloc.free(v);
+    if (cfg.override_raw) |v| alloc.free(v);
+    cfg.endpoint = if (cfg.root_endpoint) |v| alloc.dupe(u8, v) catch null else null;
+    cfg.user = if (cfg.root_user) |v| alloc.dupe(u8, v) catch null else null;
+    cfg.pass = if (cfg.root_pass) |v| alloc.dupe(u8, v) catch null else null;
+    cfg.override_raw = if (cfg.root_override_raw) |v| alloc.dupe(u8, v) catch null else null;
+    if (cfg.profile_name) |n| alloc.free(n);
+    cfg.profile_name = null;
+    cfg.profile_missing = false;
+}
+
+fn basicAuthHeader(alloc: Allocator, user: []const u8, pass: []const u8) ![]u8 {
+    const raw = try std.fmt.allocPrint(alloc, "{s}:{s}", .{ user, pass });
+    defer alloc.free(raw);
+    const enc = std.base64.standard.Encoder;
+    const buf = try alloc.alloc(u8, enc.calcSize(raw.len));
+    defer alloc.free(buf);
+    const encoded = enc.encode(buf, raw);
+    return std.fmt.allocPrint(alloc, "Basic {s}", .{encoded});
+}
+
 // ---------------------------------------------------------------------------
-// HTTP client
+// HTTP
 // ---------------------------------------------------------------------------
 
 const HttpResult = struct {
@@ -572,16 +876,6 @@ const HttpError = error{
     ConnectFailed,
     RequestFailed,
 };
-
-fn basicAuthHeader(alloc: Allocator, user: []const u8, pass: []const u8) ![]u8 {
-    const raw = try std.fmt.allocPrint(alloc, "{s}:{s}", .{ user, pass });
-    defer alloc.free(raw);
-    const enc = std.base64.standard.Encoder;
-    const buf = try alloc.alloc(u8, enc.calcSize(raw.len));
-    defer alloc.free(buf);
-    const encoded = enc.encode(buf, raw);
-    return std.fmt.allocPrint(alloc, "Basic {s}", .{encoded});
-}
 
 fn httpRequest(
     alloc: Allocator,
@@ -1144,16 +1438,16 @@ const main_help =
     \\camera-agent — control an Android Camera Agent device from the command line.
     \\
     \\Usage:
-    \\  camera-agent [--endpoint <url>] <command> [options]
+    \\  camera-agent [--endpoint <url>] [--profile <name>] <command> [options]
     \\
     \\Commands:
     \\  guide                     Quick-start guide
     \\  auth login                Log in to a device and save the config
     \\  auth status               Show saved config and test the connection
-    \\  auth logout               Forget the saved config
+    \\  auth logout               Forget the saved config (selected profile only, with --profile)
     \\  status                    Show device status
-    \\  snapshot [-o <file>] [camera options]
-    \\                            Capture a JPEG snapshot
+    \\  photo [-o <file>] [camera options]
+    \\                            Capture a JPEG photo
     \\  video [-o <file>] [--duration <s>] [--frames <n>] [camera options]
     \\                            Record an MJPEG video clip
     \\  config get                Show camera configuration
@@ -1166,9 +1460,12 @@ const main_help =
     \\                            http://100.101.102.158:8080 — include the
     \\                            device path prefix in the URL if it has one,
     \\                            e.g. http://100.101.102.158:8080/cam
+    \\  --profile <name>          Use a named profile from the config file
+    \\                            (see `camera-agent guide`)
     \\
     \\Config: ~/.config/camera-agent/config.json, written by `auth login`.
-    \\Environment: CAMERA_AGENT_ENDPOINT, CAMERA_AGENT_USER, CAMERA_AGENT_PASS.
+    \\Environment: CAMERA_AGENT_ENDPOINT, CAMERA_AGENT_USER, CAMERA_AGENT_PASS,
+    \\CAMERA_AGENT_PROFILE.
     \\
     \\Run `camera-agent <command> --help` for command-specific help.
     \\
@@ -1197,9 +1494,9 @@ const guide_text =
     \\
     \\3. Everyday commands:
     \\     camera-agent status                       device & camera status
-    \\     camera-agent snapshot                     save a JPEG photo
-    \\     camera-agent snapshot -o door.jpg         ... to a chosen file
-    \\     camera-agent snapshot --facing back --width 1920 --quality 90
+    \\     camera-agent photo                     save a JPEG photo
+    \\     camera-agent photo -o door.jpg         ... to a chosen file
+    \\     camera-agent photo --facing back --width 1920 --quality 90
     \\                                               one-off settings for this shot only
     \\     camera-agent video                        record 10s of MJPEG video
     \\     camera-agent video --duration 30 -o clip.mjpeg
@@ -1210,7 +1507,7 @@ const guide_text =
     \\     camera-agent warmup --duration 10         wake the camera for 10s
     \\
     \\4. Capture defaults (override):
-    \\     snapshot/video options can be made persistent for this
+    \\     photo/video options can be made persistent for this
     \\     client in ~/.config/camera-agent/config.json under
     \\     "override". There is no management command: edit the
     \\     JSON directly (agents: this is the supported way), then
@@ -1219,7 +1516,7 @@ const guide_text =
     \\         "rotation": 90, "quality": 95,
     \\         "out": "~/pics/camera/",
     \\         "video": { "fps": 10 },
-    \\         "snapshot": { "quality": 100 }
+    \\         "photo": { "quality": 100 }
     \\       }
     \\     Fields: facing (front|back), width, height, fps,
     \\     quality, rotation — same ranges as the flags — plus
@@ -1233,25 +1530,54 @@ const guide_text =
     \\     override.out > timestamped name in the current
     \\     directory. The Output line marks override paths
     \\     (default). Shared
-    \\     fields apply to both commands; the "snapshot"/"video"
+    \\     fields apply to both commands; the "photo"/"video"
     \\     sub-objects refine them per command. Precedence per
     \\     field: flag > override.<command> > override > device
     \\     configuration. Captures print the source of each value:
     \\     (temporary) = flag, (default) = override, unmarked =
     \\     device. --no-overrides skips the override layer for one
     \\     capture. An invalid override (unknown key, out of range)
-    \\     fails snapshot/video with the field named; other
+    \\     fails photo/video with the field named; other
     \\     commands keep working. Overrides never change the
     \\     device's stored configuration.
     \\
 
-    \\5. Housekeeping:
+    \\5. Profiles (multiple devices):
+    \\     One config file can hold several devices. The top-level
+    \\     endpoint/user/pass/override are the default profile;
+    \\     named profiles live under "profiles", each with its
+    \\     own endpoint, credentials and override:
+    \\       "profiles": {
+    \\         "porch": {
+    \\           "endpoint": "http://100.101.102.159:8080",
+    \\           "user": "cam", "pass": "secret",
+    \\           "override": { "rotation": 180, "out": "~/pics/porch/" }
+    \\         }
+    \\       }
+    \\     Select one with the global --profile flag (before the
+    \\     command) or CAMERA_AGENT_PROFILE:
+    \\       camera-agent --profile porch photo
+    \\     Create or update a profile by logging in with it:
+    \\       camera-agent --profile porch auth login http://100.101.102.159:8080
+    \\     auth status lists the profiles; auth logout removes
+    \\     the selected one (plain logout clears the default
+    \\     profile and keeps named ones). --endpoint still
+    \\     overrides the endpoint for one run. Profile names:
+    \\     letters, digits, '.', '_' and '-', starting with a
+    \\     letter or digit. There are no profile management
+    \\     commands: edit the JSON directly (agents: this is
+    \\     the supported way), or create profiles via login.
+    \\     Rewriting the config (login/logout) preserves
+    \\     profiles and any other keys it does not own.
+    \\
+    \\6. Housekeeping:
     \\     camera-agent auth status                  check config + connection
     \\     camera-agent auth logout                  forget the saved config
     \\
     \\Config lives in ~/.config/camera-agent/config.json (mode 0600).
-    \\CAMERA_AGENT_ENDPOINT / CAMERA_AGENT_USER / CAMERA_AGENT_PASS and
-    \\the global --endpoint flag override it for one-off use.
+    \\CAMERA_AGENT_ENDPOINT / CAMERA_AGENT_USER / CAMERA_AGENT_PASS /
+    \\CAMERA_AGENT_PROFILE and the global --endpoint / --profile
+    \\flags override it for one-off use.
     \\Run `camera-agent --help` for the full list.
     \\
 ;
@@ -1275,19 +1601,21 @@ fn printCommandHelp(alloc: Allocator, cmd: []const u8) void {
         \\      password (no echo). Parameters and prompts mix: give
         \\      --user without --pass and the password is prompted.
         \\  status   Show saved config and test the connection.
-        \\  logout   Delete the saved config.
+        \\  logout   Forget the saved config. With --profile, removes
+        \\      only that profile; otherwise clears the default
+        \\      profile and keeps named ones.
         \\
     else if (std.mem.eql(u8, cmd, "status"))
         "Usage: camera-agent status\n\nShow device status from GET /api/status.\n"
-    else if (std.mem.eql(u8, cmd, "snapshot"))
-        \\Usage: camera-agent snapshot [-o <file>] [-q] [--no-overrides]
+    else if (std.mem.eql(u8, cmd, "photo"))
+        \\Usage: camera-agent photo [-o <file>] [-q] [--no-overrides]
         \\                         [--facing front|back]
         \\                         [--width <n>] [--height <n>] [--fps <n>]
         \\                         [--quality <n>] [--rotation <deg>]
         \\
 
-        \\Capture a JPEG via GET /snapshot.jpg. Default file:
-        \\snapshot-<timestamp>.jpg
+        \\Capture a JPEG photo via GET /snapshot.jpg. Default file:
+        \\photo-<timestamp>.jpg
         \\
 
         \\Camera options are temporary: they apply to this capture
@@ -1306,7 +1634,7 @@ fn printCommandHelp(alloc: Allocator, cmd: []const u8) void {
         \\including the output location ("out": a directory
         \\ending in /, or an exact path). --no-overrides skips
         \\them for one capture. See `camera-agent guide`.
-        \\Example: camera-agent snapshot -o door.jpg --facing back --width 1920 --height 1080 --quality 90
+        \\Example: camera-agent photo -o door.jpg --facing back --width 1920 --height 1080 --quality 90
         \\
 
     else if (std.mem.eql(u8, cmd, "config"))
@@ -1330,13 +1658,13 @@ fn printCommandHelp(alloc: Allocator, cmd: []const u8) void {
         \\players pace and seek correctly. --format mjpeg writes
         \\bare back-to-back JPEG frames instead. Recording stops
         \\at whichever of --duration / --frames comes first.
-        \\Camera options are temporary, as with snapshot.
+        \\Camera options are temporary, as with photo.
         \\Before recording, the effective parameters are printed
         \\step by step (endpoint, output, merged camera settings),
         \\and the result line reports frames, size, time and fps.
         \\-q / --quiet silences all of it (errors still go to
         \\stderr). Config-file "override" defaults (marked
-        \\"(default)") apply as with snapshot, including the
+        \\"(default)") apply as with photo, including the
         \\output location ("out"); --no-overrides skips them
         \\for one recording. See `camera-agent guide`.
         \\Example: camera-agent video --duration 30 --facing back --quality 70
@@ -1372,6 +1700,10 @@ fn flagValue(args: []const []const u8, flag: []const u8) ?[]const u8 {
 
 fn requireEndpoint(alloc: Allocator, cfg: *const Config) bool {
     if (cfg.endpoint != null) return true;
+    if (cfg.profile_missing) {
+        errOut(alloc, "camera-agent: profile '{s}' not found in config. Create it with `camera-agent --profile {s} auth login <endpoint>`, or list profiles with `camera-agent auth status`.\n", .{ cfg.profile_name.?, cfg.profile_name.? });
+        return false;
+    }
     errOut(alloc, "camera-agent: no device configured. Run `camera-agent auth login` (interactive) or `camera-agent auth login <endpoint>`.\n", .{});
     return false;
 }
@@ -1394,12 +1726,12 @@ fn cmdStatus(alloc: Allocator, cfg: *const Config) u8 {
 /// Build a POST /api/camera JSON body from the camera config flags
 /// (--facing/--width/--height/--fps/--quality/--rotation) present in
 /// `args`. Returns null when no config flag is given. Shared by
-/// `config set` and `snapshot`.
+/// `config set` and `photo`.
 /// Build temporary camera settings as a query string
 /// (facing=front&targetWidth=1920&...) from the shared camera
 /// flags, or null when none were given. Same validation as
 /// buildCameraBody; the device applies these to one request only.
-/// Temporary camera options from capture flags (snapshot/video).
+/// Temporary camera options from capture flags (photo/video).
 /// Null fields keep the device's stored value for this capture.
 const CaptureOptions = struct {
     facing: ?[]const u8 = null,
@@ -1655,7 +1987,7 @@ const CapDefaults = struct {
     out: ?[]const u8 = null,
 };
 
-/// Gate for snapshot/video: a broken override object fails the
+/// Gate for photo/video: a broken override object fails the
 /// capture with a named error, unless --no-overrides skips the
 /// layer entirely. Returns the override layer to apply.
 fn captureOverrides(alloc: Allocator, cfg: *const Config, args: []const []const u8, is_video: bool) ?CapDefaults {
@@ -1797,7 +2129,7 @@ fn validateCaptureArgs(alloc: Allocator, args: []const []const u8, comptime allo
             }
         }
         if (!is_known) {
-            errOut(alloc, "camera-agent: unknown option '{s}'. Run `camera-agent {s} --help`.\n", .{ a, if (allow_video_flags) "video" else "snapshot" });
+            errOut(alloc, "camera-agent: unknown option '{s}'. Run `camera-agent {s} --help`.\n", .{ a, if (allow_video_flags) "video" else "photo" });
             return false;
         }
         if (std.mem.eql(u8, a, "-q") or std.mem.eql(u8, a, "--quiet") or std.mem.eql(u8, a, "--no-overrides")) continue; // valueless
@@ -1810,7 +2142,7 @@ fn validateCaptureArgs(alloc: Allocator, args: []const []const u8, comptime allo
     return true;
 }
 
-fn cmdSnapshot(alloc: Allocator, cfg: *const Config, args: []const []const u8) u8 {
+fn cmdPhoto(alloc: Allocator, cfg: *const Config, args: []const []const u8) u8 {
     if (!requireEndpoint(alloc, cfg)) return fail_exit;
     if (!validateCaptureArgs(alloc, args, false)) return usage_exit;
     const quiet = isQuiet(args);
@@ -1818,9 +2150,9 @@ fn cmdSnapshot(alloc: Allocator, cfg: *const Config, args: []const []const u8) u
     const defaults = captureOverrides(alloc, cfg, args, false) orelse return fail_exit;
     const ov = defaults.opts;
     const opts = mergeOptions(flag_opts, ov);
-    const default_name_owned: ?[]u8 = timestampName(alloc, "snapshot", "jpg") catch null;
+    const default_name_owned: ?[]u8 = timestampName(alloc, "photo", "jpg") catch null;
     defer if (default_name_owned) |p| alloc.free(p);
-    const resolved = resolveOutPath(alloc, flagValue(args, "-o") orelse flagValue(args, "--output"), defaults.out, default_name_owned orelse "snapshot.jpg") orelse return fail_exit;
+    const resolved = resolveOutPath(alloc, flagValue(args, "-o") orelse flagValue(args, "--output"), defaults.out, default_name_owned orelse "photo.jpg") orelse return fail_exit;
     defer alloc.free(resolved.path);
     const out_path = resolved.path;
 
@@ -1829,7 +2161,7 @@ fn cmdSnapshot(alloc: Allocator, cfg: *const Config, args: []const []const u8) u
         var device = fetchDeviceCamera(alloc, cfg);
         defer if (device) |*d| d.deinit(alloc);
         printCaptureParams(alloc, cfg, out_path, resolved.from_override, null, flag_opts, ov, if (device) |*d| d else null);
-        out(alloc, "Capturing snapshot...\n", .{});
+        out(alloc, "Capturing photo...\n", .{});
     }
 
     // Optional camera options ride along as query parameters: the
@@ -1858,7 +2190,7 @@ fn cmdSnapshot(alloc: Allocator, cfg: *const Config, args: []const []const u8) u
     };
     if (!quiet) {
         const elapsed_s = @as(f64, @floatFromInt(std.time.milliTimestamp() - start_ms)) / 1000.0;
-        out(alloc, "Snapshot saved to {s} ({d} bytes, {d:.2}s)\n", .{ out_path, res.body.len, elapsed_s });
+        out(alloc, "Photo saved to {s} ({d} bytes, {d:.2}s)\n", .{ out_path, res.body.len, elapsed_s });
     }
     return 0;
 }
@@ -2477,6 +2809,8 @@ fn cmdAuthLogin(alloc: Allocator, base: *const Config, args: []const []const u8)
             pass_arg = args[i];
         } else if (std.mem.eql(u8, a, "--host") or std.mem.eql(u8, a, "--port") or std.mem.eql(u8, a, "--prefix")) {
             return usageError(alloc, "{s} was replaced by the endpoint argument. Use e.g. `camera-agent auth login http://100.101.102.158:8080` (include the path prefix in the URL if the device has one).", .{a});
+        } else if (std.mem.eql(u8, a, "--profile")) {
+            return usageError(alloc, "--profile is a global option: put it before the command, e.g. `camera-agent --profile porch auth login <endpoint>`.", .{});
         } else if (std.mem.startsWith(u8, a, "-")) {
             return usageError(alloc, "unknown option '{s}'.", .{a});
         } else if (endpoint_arg == null) {
@@ -2488,10 +2822,11 @@ fn cmdAuthLogin(alloc: Allocator, base: *const Config, args: []const []const u8)
 
     var cfg = Config{};
     defer cfg.deinit(alloc);
-    // Capture defaults belong to this client, not to the endpoint
-    // being replaced: carry the override object over so re-login
-    // does not wipe it.
-    cfg.override_raw = if (base.override_raw) |r| alloc.dupe(u8, r) catch null else null;
+    // Carry the rewrite bookkeeping (profile selection, root
+    // fields, other profiles, unknown keys, and the active
+    // profile's override) so saving the new login does not
+    // wipe data this login does not own.
+    cloneBookkeeping(alloc, &cfg, base);
     const tty = stdinIsTty();
     var prompted_password = false;
     var interactive_endpoint = false;
@@ -2596,7 +2931,13 @@ fn cmdAuthLogin(alloc: Allocator, base: *const Config, args: []const []const u8)
     };
     const state = jsonStringField(alloc, res.body, "cameraState");
     defer if (state) |s| alloc.free(s);
-    if (state) |s| {
+    if (cfg.profile_name) |name| {
+        if (state) |s| {
+            out(alloc, "Logged in to {s} (profile '{s}', cameraState={s}). Config saved.\n", .{ cfg.endpoint.?, name, s });
+        } else {
+            out(alloc, "Logged in to {s} (profile '{s}'). Config saved.\n", .{ cfg.endpoint.?, name });
+        }
+    } else if (state) |s| {
         out(alloc, "Logged in to {s} (cameraState={s}). Config saved.\n", .{ cfg.endpoint.?, s });
     } else {
         out(alloc, "Logged in to {s}. Config saved.\n", .{cfg.endpoint.?});
@@ -2612,6 +2953,27 @@ fn cmdAuthStatus(alloc: Allocator, cfg: *const Config) u8 {
         break :blk true;
     };
     out(alloc, "config file: {s} ({s})\n", .{ path, if (has_file) "present" else "not saved" });
+    if (cfg.profile_name) |n| {
+        out(alloc, "profile: {s}\n", .{n});
+    } else {
+        out(alloc, "profile: (default)\n", .{});
+    }
+    if (cfg.profiles.len > 0) {
+        var names: std.ArrayList(u8) = .empty;
+        defer names.deinit(alloc);
+        for (cfg.profiles, 0..) |*pe, i| {
+            if (i > 0) names.appendSlice(alloc, ", ") catch {};
+            names.appendSlice(alloc, pe.name) catch {};
+            if (cfg.profile_name != null and std.mem.eql(u8, pe.name, cfg.profile_name.?)) {
+                names.appendSlice(alloc, " (active)") catch {};
+            }
+        }
+        out(alloc, "profiles: {s}\n", .{names.items});
+    }
+    if (cfg.profile_missing) {
+        errOut(alloc, "camera-agent: profile '{s}' not found in config. Create it with `camera-agent --profile {s} auth login <endpoint>`.\n", .{ cfg.profile_name.?, cfg.profile_name.? });
+        return fail_exit;
+    }
     if (cfg.endpoint) |e| {
         out(alloc, "endpoint: {s}\n", .{e});
     } else {
@@ -2626,7 +2988,7 @@ fn cmdAuthStatus(alloc: Allocator, cfg: *const Config) u8 {
     } else {
         const layers = .{
             .{ "overrides", cfg.ov_shared, cfg.ov_out_shared },
-            .{ "overrides (snapshot)", cfg.ov_snapshot, cfg.ov_out_snapshot },
+            .{ "overrides (photo)", cfg.ov_photo, cfg.ov_out_photo },
             .{ "overrides (video)", cfg.ov_video, cfg.ov_out_video },
         };
         inline for (layers) |layer| {
@@ -2659,26 +3021,93 @@ fn cmdAuthStatus(alloc: Allocator, cfg: *const Config) u8 {
     return 0;
 }
 
-fn cmdAuthLogout(alloc: Allocator) u8 {
+fn cmdAuthLogout(alloc: Allocator, cfg: *Config) u8 {
     const path = configFilePath(alloc) catch return fail_exit;
     defer alloc.free(path);
-    std.fs.cwd().deleteFile(path) catch |e| switch (e) {
-        error.FileNotFound => {
-            out(alloc, "No saved config — already logged out.\n", .{});
+    const exists = blk: {
+        std.fs.cwd().access(path, .{}) catch break :blk false;
+        break :blk true;
+    };
+    if (!exists) {
+        out(alloc, "No saved config — already logged out.\n", .{});
+        return 0;
+    }
+
+    if (cfg.profile_name) |name| {
+        // Remove just this profile; root and other profiles stay.
+        var idx: ?usize = null;
+        for (cfg.profiles, 0..) |*pe, i| {
+            if (std.mem.eql(u8, pe.name, name)) {
+                idx = i;
+                break;
+            }
+        }
+        if (idx == null) {
+            out(alloc, "Profile '{s}' not found — nothing to remove.\n", .{name});
             return 0;
-        },
-        else => {
+        }
+        cfg.profiles[idx.?].deinit(alloc);
+        const kept = alloc.alloc(ProfileEntry, cfg.profiles.len - 1) catch return fail_exit;
+        var w: usize = 0;
+        for (cfg.profiles, 0..) |pe, i| {
+            if (i == idx.?) continue;
+            kept[w] = pe;
+            w += 1;
+        }
+        alloc.free(cfg.profiles);
+        cfg.profiles = kept;
+        const removed_name = alloc.dupe(u8, name) catch return fail_exit;
+        defer alloc.free(removed_name);
+        resetActiveToRoot(alloc, cfg);
+        if (configIsEmpty(cfg)) {
+            std.fs.cwd().deleteFile(path) catch |e| {
+                errOut(alloc, "camera-agent: cannot delete {s}: {s}\n", .{ path, @errorName(e) });
+                return fail_exit;
+            };
+            out(alloc, "Logged out profile '{s}'. Saved config deleted.\n", .{removed_name});
+            return 0;
+        }
+        saveConfig(alloc, cfg) catch |e| {
+            errOut(alloc, "camera-agent: cannot save {s}: {s}\n", .{ path, @errorName(e) });
+            return fail_exit;
+        };
+        out(alloc, "Logged out profile '{s}'.\n", .{removed_name});
+        return 0;
+    }
+
+    // Default profile: clear the root fields, keep profiles and
+    // unknown keys. Delete the file only when nothing remains.
+    if (cfg.root_endpoint) |v| alloc.free(v);
+    if (cfg.root_user) |v| alloc.free(v);
+    if (cfg.root_pass) |v| alloc.free(v);
+    if (cfg.root_override_raw) |v| alloc.free(v);
+    cfg.root_endpoint = null;
+    cfg.root_user = null;
+    cfg.root_pass = null;
+    cfg.root_override_raw = null;
+    if (cfg.endpoint) |v| alloc.free(v);
+    if (cfg.user) |v| alloc.free(v);
+    if (cfg.pass) |v| alloc.free(v);
+    if (cfg.override_raw) |v| alloc.free(v);
+    cfg.endpoint = null;
+    cfg.user = null;
+    cfg.pass = null;
+    cfg.override_raw = null;
+    if (configIsEmpty(cfg)) {
+        std.fs.cwd().deleteFile(path) catch |e| {
             errOut(alloc, "camera-agent: cannot delete {s}: {s}\n", .{ path, @errorName(e) });
             return fail_exit;
-        },
+        };
+        out(alloc, "Logged out. Saved config deleted.\n", .{});
+        return 0;
+    }
+    saveConfig(alloc, cfg) catch |e| {
+        errOut(alloc, "camera-agent: cannot save {s}: {s}\n", .{ path, @errorName(e) });
+        return fail_exit;
     };
-    out(alloc, "Logged out. Saved config deleted.\n", .{});
+    out(alloc, "Logged out. Default profile cleared; {d} profile(s) kept.\n", .{cfg.profiles.len});
     return 0;
 }
-
-// ---------------------------------------------------------------------------
-// main
-// ---------------------------------------------------------------------------
 
 pub fn main() u8 {
     var gpa_state = std.heap.GeneralPurposeAllocator(.{}){};
@@ -2689,11 +3118,21 @@ pub fn main() u8 {
     defer std.process.argsFree(alloc, argv);
     const args = argv[1..];
 
-    // Global flags come before the command token.
+    // Global flags come before the command token. They are
+    // collected first because --profile decides which config
+    // the command sees; --endpoint then overrides the selected
+    // profile's endpoint for this run.
     var cfg = Config{};
     defer cfg.deinit(alloc);
-    loadConfigFile(alloc, &cfg);
-    applyEnv(alloc, &cfg);
+
+    var endpoint_flag: ?[]const u8 = null;
+    var profile_flag: ?[]const u8 = null;
+    var env_profile: ?[]u8 = null;
+    defer if (env_profile) |p| alloc.free(p);
+    if (std.process.getEnvVarOwned(alloc, "CAMERA_AGENT_PROFILE")) |p| {
+        env_profile = p;
+        profile_flag = p;
+    } else |_| {}
 
     var i: usize = 0;
     var command: ?[]const u8 = null;
@@ -2708,10 +3147,11 @@ pub fn main() u8 {
         } else if (std.mem.eql(u8, a, "--endpoint")) {
             if (i + 1 >= args.len) return usageError(alloc, "--endpoint needs a value.", .{});
             i += 1;
-            var parsed = parseEndpoint(alloc, args[i]) catch
-                return usageError(alloc, "invalid --endpoint '{s}' (want e.g. http://100.101.102.158:8080 or http://100.101.102.158:8080/cam).", .{args[i]});
-            applyParsedEndpoint(&cfg, alloc, &parsed);
-            parsed.deinit(alloc);
+            endpoint_flag = args[i];
+        } else if (std.mem.eql(u8, a, "--profile")) {
+            if (i + 1 >= args.len) return usageError(alloc, "--profile needs a value.", .{});
+            i += 1;
+            profile_flag = args[i];
         } else if (std.mem.eql(u8, a, "--host") or std.mem.eql(u8, a, "--port") or std.mem.eql(u8, a, "--prefix")) {
             return usageError(alloc, "{s} was replaced by --endpoint. Use e.g. --endpoint http://100.101.102.158:8080 (include the path prefix in the URL if the device has one).", .{a});
         } else if (std.mem.startsWith(u8, a, "-")) {
@@ -2722,11 +3162,28 @@ pub fn main() u8 {
             break;
         }
     }
+    if (profile_flag) |n| {
+        if (!validProfileName(n)) {
+            return usageError(alloc, "invalid profile name '{s}' (want letters, digits, '.', '_' or '-', starting with a letter or digit).", .{n});
+        }
+    }
+    loadConfigFile(alloc, &cfg, profile_flag);
+    applyEnv(alloc, &cfg);
+    if (endpoint_flag) |raw| {
+        var parsed = parseEndpoint(alloc, raw) catch
+            return usageError(alloc, "invalid --endpoint '{s}' (want e.g. http://100.101.102.158:8080 or http://100.101.102.158:8080/cam).", .{raw});
+        applyParsedEndpoint(&cfg, alloc, &parsed);
+        parsed.deinit(alloc);
+    }
     const cmd = command orelse {
         out(alloc, "{s}", .{main_help});
         return 0;
     };
     const rest = args[i..];
+
+    if (std.mem.eql(u8, cmd, "snapshot")) {
+        return usageError(alloc, "'snapshot' was renamed to 'photo' in v2.0.0. Use `camera-agent photo`.", .{});
+    }
 
     if (std.mem.eql(u8, cmd, "version")) {
         if (hasHelpFlag(rest)) {
@@ -2766,7 +3223,7 @@ pub fn main() u8 {
                 printCommandHelp(alloc, "auth");
                 return 0;
             }
-            return cmdAuthLogout(alloc);
+            return cmdAuthLogout(alloc, &cfg);
         }
         return usageError(alloc, "unknown auth command '{s}'.", .{sub});
     } else if (std.mem.eql(u8, cmd, "status")) {
@@ -2775,12 +3232,12 @@ pub fn main() u8 {
             return 0;
         }
         return cmdStatus(alloc, &cfg);
-    } else if (std.mem.eql(u8, cmd, "snapshot")) {
+    } else if (std.mem.eql(u8, cmd, "photo")) {
         if (hasHelpFlag(rest)) {
-            printCommandHelp(alloc, "snapshot");
+            printCommandHelp(alloc, "photo");
             return 0;
         }
-        return cmdSnapshot(alloc, &cfg, rest);
+        return cmdPhoto(alloc, &cfg, rest);
     } else if (std.mem.eql(u8, cmd, "video")) {
         if (hasHelpFlag(rest)) {
             printCommandHelp(alloc, "video");
