@@ -1,0 +1,2 @@
+- CLI config saving refactored to field patching: login/logout now update only the keys they own in config.json and leave everything else (override, profiles, unknown keys) untouched in place. Behavior is unchanged; existing key order in your file is now preserved.
+- Fixes a v2.0.0 edge case where a malformed "profiles" value could produce a duplicate key on profile login.

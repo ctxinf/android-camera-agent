@@ -1,0 +1,2 @@
+- CLI 配置保存重构为字段补丁：login/logout 只更新自己拥有的键，config.json 里其余内容（override、profiles、未知键）原地不动。行为不变；文件里已有的键顺序现在会被保留。
+- 修复 v2.0.0 一个边角情况："profiles" 值畸形时 profile login 可能写出重复键。

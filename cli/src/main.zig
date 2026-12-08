@@ -73,26 +73,22 @@ const Config = struct {
     /// Validation problem with the override object, if any. Only
     /// photo/video enforce it; other commands keep working.
     override_error: ?[]u8 = null,
-    /// The override object re-serialized, so `auth login` rewriting
-    /// the config file preserves it (even when currently invalid).
-    override_raw: ?[]u8 = null,
-
     /// Selected profile name; null = the root (default) profile.
     /// The endpoint/user/pass/override fields above always hold
     /// the ACTIVE profile's values.
     profile_name: ?[]u8 = null,
     /// A profile was selected but is not in the config file.
     profile_missing: bool = false,
-    /// Bookkeeping so rewriting the config file (auth login /
-    /// logout) preserves everything it does not own: the root
-    /// profile's stored fields, every named profile, and
-    /// unknown top-level keys verbatim.
-    root_endpoint: ?[]u8 = null,
-    root_user: ?[]u8 = null,
-    root_pass: ?[]u8 = null,
-    root_override_raw: ?[]u8 = null,
-    root_extra_raw: ?[]u8 = null,
+    /// Named profiles found in the config file (for selection
+    /// and `auth status` listing).
     profiles: []ProfileEntry = &.{},
+    /// The parsed config file, kept so saving patches only the
+    /// keys this CLI owns (endpoint/user/pass of the active
+    /// profile) and leaves everything else — override, other
+    /// profiles, unknown keys — exactly as it was. Owned by
+    /// tree_arena.
+    tree: ?std.json.Value = null,
+    tree_arena: ?*std.heap.ArenaAllocator = null,
 
     fn deinit(self: *Config, alloc: Allocator) void {
         if (self.endpoint) |v| alloc.free(v);
@@ -105,39 +101,31 @@ const Config = struct {
         if (self.ov_out_photo) |v| alloc.free(v);
         if (self.ov_out_video) |v| alloc.free(v);
         if (self.override_error) |v| alloc.free(v);
-        if (self.override_raw) |v| alloc.free(v);
         if (self.profile_name) |v| alloc.free(v);
-        if (self.root_endpoint) |v| alloc.free(v);
-        if (self.root_user) |v| alloc.free(v);
-        if (self.root_pass) |v| alloc.free(v);
-        if (self.root_override_raw) |v| alloc.free(v);
-        if (self.root_extra_raw) |v| alloc.free(v);
         for (self.profiles) |*pe| pe.deinit(alloc);
         if (self.profiles.len > 0) alloc.free(self.profiles);
+        if (self.tree_arena) |arena| {
+            arena.deinit();
+            alloc.destroy(arena);
+        }
     }
 };
 
-/// One named profile from the config file's "profiles" object.
-/// endpoint/user/pass/override_raw mirror the root fields;
-/// extra_raw preserves unknown keys inside the entry verbatim,
-/// and raw_value preserves a non-object entry as-is.
+/// One named profile from the config file's "profiles" object,
+/// reduced to the fields needed to activate it. Everything
+/// else in the entry (override, unknown keys) lives only in
+/// the parsed tree and is never touched by saving.
 const ProfileEntry = struct {
     name: []u8,
     endpoint: ?[]u8 = null,
     user: ?[]u8 = null,
     pass: ?[]u8 = null,
-    override_raw: ?[]u8 = null,
-    extra_raw: ?[]u8 = null,
-    raw_value: ?[]u8 = null,
 
     fn deinit(self: *ProfileEntry, alloc: Allocator) void {
         alloc.free(self.name);
         if (self.endpoint) |v| alloc.free(v);
         if (self.user) |v| alloc.free(v);
         if (self.pass) |v| alloc.free(v);
-        if (self.override_raw) |v| alloc.free(v);
-        if (self.extra_raw) |v| alloc.free(v);
-        if (self.raw_value) |v| alloc.free(v);
     }
 };
 
@@ -158,61 +146,50 @@ fn findProfile(cfg: *const Config, name: []const u8) ?*ProfileEntry {
     return null;
 }
 
-/// Serialize the entries of `obj` whose keys are not in `known`
-/// as `"key": value` fragments joined with ",\n" (null when
-/// none). This is how unknown config keys survive a rewrite.
-fn extraEntriesRaw(alloc: Allocator, obj: std.json.ObjectMap, known: []const []const u8) ?[]u8 {
-    var list: std.ArrayList(u8) = .empty;
-    defer list.deinit(alloc);
-    var first = true;
-    var it = obj.iterator();
-    while (it.next()) |entry| {
-        const key = entry.key_ptr.*;
-        var is_known = false;
-        for (known) |k| {
-            if (std.mem.eql(u8, key, k)) {
-                is_known = true;
-                break;
-            }
-        }
-        if (is_known) continue;
-        const key_e = jsonEscape(alloc, key) catch return null;
-        defer alloc.free(key_e);
-        const val_s = std.json.Stringify.valueAlloc(alloc, entry.value_ptr.*, .{ .whitespace = .indent_2 }) catch return null;
-        defer alloc.free(val_s);
-        if (!first) list.appendSlice(alloc, ",\n") catch return null;
-        first = false;
-        list.print(alloc, "\"{s}\": {s}", .{ key_e, val_s }) catch return null;
+/// The config tree's root object, creating an empty tree when
+/// the file was missing or unparseable.
+fn ensureTree(alloc: Allocator, cfg: *Config) !*std.json.ObjectMap {
+    if (cfg.tree == null) {
+        const arena = try alloc.create(std.heap.ArenaAllocator);
+        arena.* = std.heap.ArenaAllocator.init(alloc);
+        cfg.tree_arena = arena;
+        cfg.tree = .{ .object = std.json.ObjectMap.init(arena.allocator()) };
     }
-    if (first) return null;
-    return list.toOwnedSlice(alloc) catch null;
+    return &cfg.tree.?.object;
 }
 
-/// Deep-copy the rewrite bookkeeping (profile selection, root
-/// fields, profiles, unknown keys, active override) so
-/// `auth login` can build a fresh Config without losing data.
-fn cloneBookkeeping(alloc: Allocator, dst: *Config, src: *const Config) void {
-    if (src.profile_name) |n| dst.profile_name = alloc.dupe(u8, n) catch null;
-    if (src.root_endpoint) |v| dst.root_endpoint = alloc.dupe(u8, v) catch null;
-    if (src.root_user) |v| dst.root_user = alloc.dupe(u8, v) catch null;
-    if (src.root_pass) |v| dst.root_pass = alloc.dupe(u8, v) catch null;
-    if (src.root_override_raw) |v| dst.root_override_raw = alloc.dupe(u8, v) catch null;
-    if (src.root_extra_raw) |v| dst.root_extra_raw = alloc.dupe(u8, v) catch null;
-    if (src.override_raw) |v| dst.override_raw = alloc.dupe(u8, v) catch null;
-    if (src.profiles.len > 0) {
-        var entries: std.ArrayList(ProfileEntry) = .empty;
-        for (src.profiles) |*pe| {
-            var copy = ProfileEntry{ .name = alloc.dupe(u8, pe.name) catch continue };
-            if (pe.endpoint) |v| copy.endpoint = alloc.dupe(u8, v) catch null;
-            if (pe.user) |v| copy.user = alloc.dupe(u8, v) catch null;
-            if (pe.pass) |v| copy.pass = alloc.dupe(u8, v) catch null;
-            if (pe.override_raw) |v| copy.override_raw = alloc.dupe(u8, v) catch null;
-            if (pe.extra_raw) |v| copy.extra_raw = alloc.dupe(u8, v) catch null;
-            if (pe.raw_value) |v| copy.raw_value = alloc.dupe(u8, v) catch null;
-            entries.append(alloc, copy) catch copy.deinit(alloc);
-        }
-        dst.profiles = entries.toOwnedSlice(alloc) catch &.{};
+fn treeAlloc(cfg: *Config) Allocator {
+    return cfg.tree_arena.?.allocator();
+}
+
+/// Set `key` to a string value (or JSON null when value is
+/// null) in a tree object. The string is duplicated into the
+/// tree arena.
+fn setStrKey(cfg: *Config, obj: *std.json.ObjectMap, key: []const u8, value: ?[]const u8) !void {
+    const a = treeAlloc(cfg);
+    if (value) |v| {
+        try obj.put(try a.dupe(u8, key), .{ .string = try a.dupe(u8, v) });
+    } else {
+        try obj.put(try a.dupe(u8, key), .null);
     }
+}
+
+/// Deep-copy the parsed config tree (via serialize + reparse)
+/// so `auth login` can patch its own copy.
+fn cloneTree(alloc: Allocator, dst: *Config, src: *const Config) void {
+    if (src.profile_name) |n| dst.profile_name = alloc.dupe(u8, n) catch null;
+    const tree = src.tree orelse return;
+    const text = std.json.Stringify.valueAlloc(alloc, tree, .{}) catch return;
+    defer alloc.free(text);
+    const arena = alloc.create(std.heap.ArenaAllocator) catch return;
+    arena.* = std.heap.ArenaAllocator.init(alloc);
+    const parsed = std.json.parseFromSlice(std.json.Value, arena.allocator(), text, .{}) catch {
+        arena.deinit();
+        alloc.destroy(arena);
+        return;
+    };
+    dst.tree_arena = arena;
+    dst.tree = parsed.value;
 }
 
 fn configDirPath(alloc: Allocator) ![]u8 {
@@ -472,7 +449,6 @@ fn parseOverrideFields(
 
 fn loadOverrides(alloc: Allocator, cfg: *Config, obj: std.json.ObjectMap) void {
     const v = obj.get("override") orelse return;
-    cfg.override_raw = std.json.Stringify.valueAlloc(alloc, v, .{ .whitespace = .indent_2 }) catch null;
     var msg: ?[]u8 = null;
     cfg.ov_shared = parseOverrideFields(alloc, v, "override", &cfg.ov_facing_shared, &cfg.ov_out_shared, &msg) catch {
         cfg.override_error = msg;
@@ -583,29 +559,26 @@ fn loadConfigFile(alloc: Allocator, cfg: *Config, profile_name: ?[]const u8) voi
     defer alloc.free(path);
     const data = std.fs.cwd().readFileAlloc(alloc, path, 256 * 1024) catch return;
     defer alloc.free(data);
-    const parsed = std.json.parseFromSlice(std.json.Value, alloc, data, .{}) catch return;
-    defer parsed.deinit();
-    if (parsed.value != .object) return;
+
+    // Parse into an arena-owned tree that stays in cfg: saving
+    // patches this tree instead of rebuilding the file.
+    const arena = alloc.create(std.heap.ArenaAllocator) catch return;
+    arena.* = std.heap.ArenaAllocator.init(alloc);
+    const parsed = std.json.parseFromSlice(std.json.Value, arena.allocator(), data, .{}) catch {
+        arena.deinit();
+        alloc.destroy(arena);
+        return;
+    };
+    if (parsed.value != .object) {
+        arena.deinit();
+        alloc.destroy(arena);
+        return;
+    }
+    cfg.tree_arena = arena;
+    cfg.tree = parsed.value;
     const obj = parsed.value.object;
 
-    // Root (default) profile bookkeeping.
-    if (obj.get("endpoint")) |v| if (v == .string) {
-        cfg.root_endpoint = alloc.dupe(u8, v.string) catch null;
-    };
-    if (obj.get("user")) |v| if (v == .string) {
-        cfg.root_user = alloc.dupe(u8, v.string) catch null;
-    };
-    if (obj.get("pass")) |v| if (v == .string) {
-        cfg.root_pass = alloc.dupe(u8, v.string) catch null;
-    };
-    if (obj.get("override")) |v| {
-        cfg.root_override_raw = std.json.Stringify.valueAlloc(alloc, v, .{ .whitespace = .indent_2 }) catch null;
-    }
-    if (cfg.root_endpoint == null) {
-        if (legacyEndpoint(alloc, obj)) |composed| cfg.root_endpoint = composed;
-    }
-
-    // Named profiles.
+    // Named profiles (names + activation fields only).
     var profiles_obj: ?std.json.ObjectMap = null;
     if (obj.get("profiles")) |v| if (v == .object) {
         profiles_obj = v.object;
@@ -627,25 +600,11 @@ fn loadConfigFile(alloc: Allocator, cfg: *Config, profile_name: ?[]const u8) voi
                 if (eo.get("pass")) |v| if (v == .string) {
                     pe.pass = alloc.dupe(u8, v.string) catch null;
                 };
-                if (eo.get("override")) |v| {
-                    pe.override_raw = std.json.Stringify.valueAlloc(alloc, v, .{ .whitespace = .indent_2 }) catch null;
-                }
-                pe.extra_raw = extraEntriesRaw(alloc, eo, &.{ "endpoint", "user", "pass", "override" });
-            } else {
-                pe.raw_value = std.json.Stringify.valueAlloc(alloc, val, .{ .whitespace = .indent_2 }) catch null;
             }
             entries.append(alloc, pe) catch pe.deinit(alloc);
         }
         cfg.profiles = entries.toOwnedSlice(alloc) catch &.{};
     }
-
-    // Unknown top-level keys survive rewrites verbatim. A
-    // malformed (non-object) "profiles" value is preserved
-    // this way too, and simply ignored as profiles.
-    cfg.root_extra_raw = if (profiles_obj != null)
-        extraEntriesRaw(alloc, obj, &.{ "endpoint", "user", "pass", "override", "profiles", "host", "port", "prefix" })
-    else
-        extraEntriesRaw(alloc, obj, &.{ "endpoint", "user", "pass", "override", "host", "port", "prefix" });
 
     // Resolve the active profile into cfg's live fields.
     if (cfg.profile_name) |name| {
@@ -661,10 +620,19 @@ fn loadConfigFile(alloc: Allocator, cfg: *Config, profile_name: ?[]const u8) voi
         }
         return;
     }
-    if (cfg.root_user) |u| cfg.user = alloc.dupe(u8, u) catch null;
-    if (cfg.root_pass) |p| cfg.pass = alloc.dupe(u8, p) catch null;
+    if (obj.get("user")) |v| if (v == .string) {
+        cfg.user = alloc.dupe(u8, v.string) catch null;
+    };
+    if (obj.get("pass")) |v| if (v == .string) {
+        cfg.pass = alloc.dupe(u8, v.string) catch null;
+    };
     loadOverrides(alloc, cfg, obj);
-    if (cfg.root_endpoint) |raw| applyEndpointString(alloc, cfg, raw);
+    if (obj.get("endpoint")) |v| {
+        if (v == .string) applyEndpointString(alloc, cfg, v.string);
+    } else if (legacyEndpoint(alloc, obj)) |composed| {
+        defer alloc.free(composed);
+        applyEndpointString(alloc, cfg, composed);
+    }
 }
 
 fn applyEnv(alloc: Allocator, cfg: *Config) void {
@@ -704,151 +672,64 @@ fn jsonEscape(alloc: Allocator, s: []const u8) ![]u8 {
     return list.toOwnedSlice(alloc);
 }
 
-fn strFrag(alloc: Allocator, key: []const u8, value: []const u8) ![]u8 {
-    const e = try jsonEscape(alloc, value);
-    defer alloc.free(e);
-    return std.fmt.allocPrint(alloc, "\"{s}\": \"{s}\"", .{ key, e });
-}
-
-fn nullableStrFrag(alloc: Allocator, key: []const u8, value: ?[]const u8) ![]u8 {
-    if (value) |v| return strFrag(alloc, key, v);
-    return std.fmt.allocPrint(alloc, "\"{s}\": null", .{key});
-}
-
-/// One profile entry as `"name": { ... }` (or verbatim for a
-/// non-object entry). When `active` is set, the entry's fields
-/// come from the live config (auth login may have updated them).
-fn profileEntryText(alloc: Allocator, pe: *const ProfileEntry, active: ?*const Config) ![]u8 {
-    const name_e = try jsonEscape(alloc, pe.name);
-    defer alloc.free(name_e);
-    if (pe.raw_value) |raw| {
-        if (active == null) return std.fmt.allocPrint(alloc, "\"{s}\": {s}", .{ name_e, raw });
-    }
-    const endpoint = if (active) |c| c.endpoint else pe.endpoint;
-    const user = if (active) |c| c.user else pe.user;
-    const pass = if (active) |c| c.pass else pe.pass;
-    const override_raw = if (active) |c| c.override_raw else pe.override_raw;
-
-    var frags: std.ArrayList([]u8) = .empty;
-    defer {
-        for (frags.items) |f| alloc.free(f);
-        frags.deinit(alloc);
-    }
-    if (endpoint) |e| try frags.append(alloc, try strFrag(alloc, "endpoint", e));
-    if (endpoint != null or user != null) try frags.append(alloc, try nullableStrFrag(alloc, "user", user));
-    if (endpoint != null or pass != null) try frags.append(alloc, try nullableStrFrag(alloc, "pass", pass));
-    if (override_raw) |raw| try frags.append(alloc, try std.fmt.allocPrint(alloc, "\"override\": {s}", .{raw}));
-    if (pe.extra_raw) |extra| try frags.append(alloc, try alloc.dupe(u8, extra));
-
-    var list: std.ArrayList(u8) = .empty;
-    errdefer list.deinit(alloc);
-    try list.print(alloc, "\"{s}\": {{", .{name_e});
-    for (frags.items, 0..) |f, idx| {
-        if (idx > 0) try list.appendSlice(alloc, ",");
-        try list.appendSlice(alloc, "\n      ");
-        try list.appendSlice(alloc, f);
-    }
-    if (frags.items.len > 0) try list.appendSlice(alloc, "\n    ");
-    try list.appendSlice(alloc, "}");
-    return list.toOwnedSlice(alloc);
-}
-
-/// Rewrite the config file from the live config plus its
-/// bookkeeping: the root section reflects the root profile,
-/// the profiles section every named profile, and unknown keys
-/// are written back verbatim. Nothing the CLI does not own is
-/// dropped.
-fn saveConfig(alloc: Allocator, cfg: *const Config) !void {
+/// Write the config tree to disk (mode 0600).
+fn writeTree(alloc: Allocator, cfg: *Config) !void {
     const dir = try configDirPath(alloc);
     defer alloc.free(dir);
     try std.fs.cwd().makePath(dir);
     const path = try configFilePath(alloc);
     defer alloc.free(path);
-
-    const active_is_root = cfg.profile_name == null;
-    const r_endpoint = if (active_is_root) cfg.endpoint else cfg.root_endpoint;
-    const r_user = if (active_is_root) cfg.user else cfg.root_user;
-    const r_pass = if (active_is_root) cfg.pass else cfg.root_pass;
-    const r_override = if (active_is_root) cfg.override_raw else cfg.root_override_raw;
-
-    var frags: std.ArrayList([]u8) = .empty;
-    defer {
-        for (frags.items) |f| alloc.free(f);
-        frags.deinit(alloc);
-    }
-    if (r_endpoint) |e| try frags.append(alloc, try strFrag(alloc, "endpoint", e));
-    if (r_endpoint != null or r_user != null) try frags.append(alloc, try nullableStrFrag(alloc, "user", r_user));
-    if (r_endpoint != null or r_pass != null) try frags.append(alloc, try nullableStrFrag(alloc, "pass", r_pass));
-    if (r_override) |raw| try frags.append(alloc, try std.fmt.allocPrint(alloc, "\"override\": {s}", .{raw}));
-
-    if (cfg.profiles.len > 0 or cfg.profile_name != null) {
-        var plist: std.ArrayList(u8) = .empty;
-        errdefer plist.deinit(alloc);
-        try plist.appendSlice(alloc, "\"profiles\": {");
-        var first = true;
-        var wrote_active = false;
-        for (cfg.profiles) |*pe| {
-            if (!first) try plist.appendSlice(alloc, ",");
-            first = false;
-            const is_active = cfg.profile_name != null and std.mem.eql(u8, pe.name, cfg.profile_name.?);
-            if (is_active) wrote_active = true;
-            const text = try profileEntryText(alloc, pe, if (is_active) cfg else null);
-            defer alloc.free(text);
-            try plist.appendSlice(alloc, "\n    ");
-            try plist.appendSlice(alloc, text);
-        }
-        if (cfg.profile_name != null and !wrote_active) {
-            if (!first) try plist.appendSlice(alloc, ",");
-            const pe = ProfileEntry{ .name = cfg.profile_name.? };
-            const text = try profileEntryText(alloc, &pe, cfg);
-            defer alloc.free(text);
-            try plist.appendSlice(alloc, "\n    ");
-            try plist.appendSlice(alloc, text);
-        }
-        try plist.appendSlice(alloc, "\n  }");
-        try frags.append(alloc, try plist.toOwnedSlice(alloc));
-    }
-    if (cfg.root_extra_raw) |extra| try frags.append(alloc, try alloc.dupe(u8, extra));
-
-    var list: std.ArrayList(u8) = .empty;
-    defer list.deinit(alloc);
-    try list.appendSlice(alloc, "{\n");
-    for (frags.items, 0..) |f, idx| {
-        if (idx > 0) try list.appendSlice(alloc, ",\n");
-        try list.appendSlice(alloc, "  ");
-        try list.appendSlice(alloc, f);
-    }
-    try list.appendSlice(alloc, "\n}\n");
-
+    const text = try std.json.Stringify.valueAlloc(alloc, cfg.tree.?, .{ .whitespace = .indent_2 });
+    defer alloc.free(text);
     const file = try std.fs.cwd().createFile(path, .{ .truncate = true });
     defer file.close();
     if (!is_windows) {
         std.posix.fchmod(file.handle, 0o600) catch {};
     }
-    try file.writeAll(list.items);
+    try file.writeAll(text);
+    try file.writeAll("\n");
 }
 
-/// True when nothing would remain in the config file: no root
-/// fields, no profiles, no unknown keys.
-fn configIsEmpty(cfg: *const Config) bool {
-    return cfg.root_endpoint == null and cfg.root_user == null and cfg.root_pass == null and
-        cfg.root_override_raw == null and cfg.profiles.len == 0 and cfg.root_extra_raw == null;
+/// Save the active profile's endpoint/user/pass by patching
+/// those keys in the parsed config tree; every other key
+/// (override, other profiles, unknown keys) is left exactly
+/// as it was. This is a field patch, not a rebuild.
+fn saveConfig(alloc: Allocator, cfg: *Config) !void {
+    const root = try ensureTree(alloc, cfg);
+    if (cfg.profile_name) |name| {
+        // Patch profiles.<name>.{endpoint,user,pass}.
+        const a = treeAlloc(cfg);
+        const profiles_v = root.getPtr("profiles");
+        if (profiles_v == null or profiles_v.?.* != .object) {
+            try root.put(try a.dupe(u8, "profiles"), .{ .object = std.json.ObjectMap.init(a) });
+        }
+        const pobj = &root.getPtr("profiles").?.object;
+        const entry_v = pobj.getPtr(name);
+        if (entry_v == null or entry_v.?.* != .object) {
+            try pobj.put(try a.dupe(u8, name), .{ .object = std.json.ObjectMap.init(a) });
+        }
+        const eobj = &pobj.getPtr(name).?.object;
+        try setStrKey(cfg, eobj, "endpoint", cfg.endpoint);
+        try setStrKey(cfg, eobj, "user", cfg.user);
+        try setStrKey(cfg, eobj, "pass", cfg.pass);
+    } else {
+        // Patch the root endpoint/user/pass; completing the
+        // legacy {host,port,prefix} migration by dropping the
+        // legacy keys.
+        try setStrKey(cfg, root, "endpoint", cfg.endpoint);
+        try setStrKey(cfg, root, "user", cfg.user);
+        try setStrKey(cfg, root, "pass", cfg.pass);
+        _ = root.orderedRemove("host");
+        _ = root.orderedRemove("port");
+        _ = root.orderedRemove("prefix");
+    }
+    try writeTree(alloc, cfg);
 }
 
-/// Point the live fields back at the root profile (used by
-/// logout after removing a named profile, before saving).
-fn resetActiveToRoot(alloc: Allocator, cfg: *Config) void {
-    if (cfg.endpoint) |v| alloc.free(v);
-    if (cfg.user) |v| alloc.free(v);
-    if (cfg.pass) |v| alloc.free(v);
-    if (cfg.override_raw) |v| alloc.free(v);
-    cfg.endpoint = if (cfg.root_endpoint) |v| alloc.dupe(u8, v) catch null else null;
-    cfg.user = if (cfg.root_user) |v| alloc.dupe(u8, v) catch null else null;
-    cfg.pass = if (cfg.root_pass) |v| alloc.dupe(u8, v) catch null else null;
-    cfg.override_raw = if (cfg.root_override_raw) |v| alloc.dupe(u8, v) catch null else null;
-    if (cfg.profile_name) |n| alloc.free(n);
-    cfg.profile_name = null;
-    cfg.profile_missing = false;
+/// True when the config tree holds nothing at all.
+fn treeIsEmpty(cfg: *const Config) bool {
+    const tree = cfg.tree orelse return true;
+    return tree != .object or tree.object.count() == 0;
 }
 
 fn basicAuthHeader(alloc: Allocator, user: []const u8, pass: []const u8) ![]u8 {
@@ -2822,11 +2703,11 @@ fn cmdAuthLogin(alloc: Allocator, base: *const Config, args: []const []const u8)
 
     var cfg = Config{};
     defer cfg.deinit(alloc);
-    // Carry the rewrite bookkeeping (profile selection, root
-    // fields, other profiles, unknown keys, and the active
-    // profile's override) so saving the new login does not
-    // wipe data this login does not own.
-    cloneBookkeeping(alloc, &cfg, base);
+    // Patch a copy of the loaded config tree: saving then
+    // updates only this profile's endpoint/user/pass and
+    // leaves override, other profiles and unknown keys as
+    // they were.
+    cloneTree(alloc, &cfg, base);
     const tty = stdinIsTty();
     var prompted_password = false;
     var interactive_endpoint = false;
@@ -3032,68 +2913,48 @@ fn cmdAuthLogout(alloc: Allocator, cfg: *Config) u8 {
         out(alloc, "No saved config — already logged out.\n", .{});
         return 0;
     }
+    const root = ensureTree(alloc, cfg) catch return fail_exit;
 
     if (cfg.profile_name) |name| {
-        // Remove just this profile; root and other profiles stay.
-        var idx: ?usize = null;
-        for (cfg.profiles, 0..) |*pe, i| {
-            if (std.mem.eql(u8, pe.name, name)) {
-                idx = i;
-                break;
+        // Remove just this profile's entry from the tree.
+        var removed = false;
+        if (root.getPtr("profiles")) |pv| {
+            if (pv.* == .object) {
+                removed = pv.object.orderedRemove(name);
+                if (pv.object.count() == 0) _ = root.orderedRemove("profiles");
             }
         }
-        if (idx == null) {
+        if (!removed) {
             out(alloc, "Profile '{s}' not found — nothing to remove.\n", .{name});
             return 0;
         }
-        cfg.profiles[idx.?].deinit(alloc);
-        const kept = alloc.alloc(ProfileEntry, cfg.profiles.len - 1) catch return fail_exit;
-        var w: usize = 0;
-        for (cfg.profiles, 0..) |pe, i| {
-            if (i == idx.?) continue;
-            kept[w] = pe;
-            w += 1;
-        }
-        alloc.free(cfg.profiles);
-        cfg.profiles = kept;
-        const removed_name = alloc.dupe(u8, name) catch return fail_exit;
-        defer alloc.free(removed_name);
-        resetActiveToRoot(alloc, cfg);
-        if (configIsEmpty(cfg)) {
+        if (treeIsEmpty(cfg)) {
             std.fs.cwd().deleteFile(path) catch |e| {
                 errOut(alloc, "camera-agent: cannot delete {s}: {s}\n", .{ path, @errorName(e) });
                 return fail_exit;
             };
-            out(alloc, "Logged out profile '{s}'. Saved config deleted.\n", .{removed_name});
+            out(alloc, "Logged out profile '{s}'. Saved config deleted.\n", .{name});
             return 0;
         }
-        saveConfig(alloc, cfg) catch |e| {
+        writeTree(alloc, cfg) catch |e| {
             errOut(alloc, "camera-agent: cannot save {s}: {s}\n", .{ path, @errorName(e) });
             return fail_exit;
         };
-        out(alloc, "Logged out profile '{s}'.\n", .{removed_name});
+        out(alloc, "Logged out profile '{s}'.\n", .{name});
         return 0;
     }
 
-    // Default profile: clear the root fields, keep profiles and
-    // unknown keys. Delete the file only when nothing remains.
-    if (cfg.root_endpoint) |v| alloc.free(v);
-    if (cfg.root_user) |v| alloc.free(v);
-    if (cfg.root_pass) |v| alloc.free(v);
-    if (cfg.root_override_raw) |v| alloc.free(v);
-    cfg.root_endpoint = null;
-    cfg.root_user = null;
-    cfg.root_pass = null;
-    cfg.root_override_raw = null;
-    if (cfg.endpoint) |v| alloc.free(v);
-    if (cfg.user) |v| alloc.free(v);
-    if (cfg.pass) |v| alloc.free(v);
-    if (cfg.override_raw) |v| alloc.free(v);
-    cfg.endpoint = null;
-    cfg.user = null;
-    cfg.pass = null;
-    cfg.override_raw = null;
-    if (configIsEmpty(cfg)) {
+    // Default profile: drop the root login keys (and the
+    // legacy ones); profiles and unknown keys stay. Delete
+    // the file only when nothing remains.
+    _ = root.orderedRemove("endpoint");
+    _ = root.orderedRemove("user");
+    _ = root.orderedRemove("pass");
+    _ = root.orderedRemove("override");
+    _ = root.orderedRemove("host");
+    _ = root.orderedRemove("port");
+    _ = root.orderedRemove("prefix");
+    if (treeIsEmpty(cfg)) {
         std.fs.cwd().deleteFile(path) catch |e| {
             errOut(alloc, "camera-agent: cannot delete {s}: {s}\n", .{ path, @errorName(e) });
             return fail_exit;
@@ -3101,7 +2962,7 @@ fn cmdAuthLogout(alloc: Allocator, cfg: *Config) u8 {
         out(alloc, "Logged out. Saved config deleted.\n", .{});
         return 0;
     }
-    saveConfig(alloc, cfg) catch |e| {
+    writeTree(alloc, cfg) catch |e| {
         errOut(alloc, "camera-agent: cannot save {s}: {s}\n", .{ path, @errorName(e) });
         return fail_exit;
     };
