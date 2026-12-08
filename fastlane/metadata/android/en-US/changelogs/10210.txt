@@ -1,0 +1,1 @@
+Installer: install-cli.sh now checks SHA-256 before downloading — when the installed binary already matches the release checksum (recorded in a stamp file at install time), the download and reinstall are skipped. CAMERA_AGENT_FORCE=1 reinstalls anyway. Works for GitHub and device (/cli) installs.

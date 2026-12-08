@@ -18,6 +18,12 @@ to `~/.local/bin`):
 curl -fsSL https://raw.githubusercontent.com/ctxinf/android-camera-agent/main/install-cli.sh | sh
 ```
 
+Re-running the installer is cheap: it compares the published
+SHA-256 with the stamp recorded at install time
+(`~/.local/bin/.camera-agent.sha256`) and the installed binary's
+own hash, and skips the download and install when both match.
+Set `CAMERA_AGENT_FORCE=1` to reinstall anyway.
+
 Options via environment: `CAMERA_AGENT_VERSION=v1.1.1` pins a
 version, `INSTALL_DIR=/usr/local/bin` changes the install directory.
 Manual downloads are on the

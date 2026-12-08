@@ -1,0 +1,1 @@
+安装脚本：install-cli.sh 现在下载前先查 SHA-256——已安装二进制与发布校验和一致时（安装时记录在 stamp 文件中）跳过下载与重装。CAMERA_AGENT_FORCE=1 可强制重装。GitHub 与设备 /cli 两种安装方式均适用。

@@ -17,6 +17,13 @@
 #   INSTALL_DIR            install directory (default: $HOME/.local/bin)
 #   GITHUB_TOKEN/GH_TOKEN  optional GitHub token for the API calls; raises
 #                          the rate limit (useful behind shared IPs / in CI)
+#   CAMERA_AGENT_FORCE     set to 1 to reinstall even when the installed
+#                          binary already matches the release checksum
+#
+# Re-running the installer is cheap: it first compares the published
+# SHA256 (from SHA256SUMS.txt) with the stamp recorded at install
+# time ($INSTALL_DIR/.camera-agent.sha256) and the installed binary's
+# own hash; when both match, the download and install are skipped.
 set -eu
 
 REPO="${CAMERA_AGENT_REPO:-ctxinf/android-camera-agent}"
@@ -96,6 +103,63 @@ fetch_api() { # fetch_api <url> — like fetch_stdout, with the token if set
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
+# --- sha256 helpers ------------------------------------------------------------
+sha256_of() { # sha256_of <file>
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" | awk '{print $1}'
+  else
+    die "need sha256sum or shasum to verify the download"
+  fi
+}
+
+STAMP="$INSTALL_DIR/.camera-agent.sha256"
+FORCE="${CAMERA_AGENT_FORCE:-}"
+
+# True when the stamp recorded at install time matches the
+# published archive checksum AND the installed binary still
+# hashes to the bytes that were installed.
+already_installed() { # already_installed <expected_archive_sha256>
+  [ -z "$FORCE" ] || return 1
+  [ -f "$INSTALL_DIR/$bin_name" ] || return 1
+  [ -f "$STAMP" ] || return 1
+  stamp_archive="$(grep " $asset\$" "$STAMP" | awk '{print $1}')"
+  stamp_binary="$(grep " $bin_name\$" "$STAMP" | awk '{print $1}')"
+  [ -n "$stamp_archive" ] && [ "$stamp_archive" = "$1" ] || return 1
+  [ -n "$stamp_binary" ] || return 1
+  [ "$(sha256_of "$INSTALL_DIR/$bin_name")" = "$stamp_binary" ]
+}
+
+write_stamp() { # write_stamp <archive_sha256> <binary_sha256>
+  {
+    printf '%s  %s\n' "$1" "$asset"
+    printf '%s  %s\n' "$2" "$bin_name"
+  } > "$STAMP" 2>/dev/null || say "Warning: could not write $STAMP (next run will re-download)"
+}
+
+finish() {
+  version_out="$("$INSTALL_DIR/$bin_name" version)" || die "installed binary failed to run"
+  say "Self-check: $version_out"
+  case ":$PATH:" in
+    *":$INSTALL_DIR:"*) ;;
+    *)
+      say ""
+      say "Note: $INSTALL_DIR is not on your PATH. Add it with:"
+      say "  export PATH=\"$INSTALL_DIR:\$PATH\""
+      ;;
+  esac
+  say "Done. Start with: camera-agent guide"
+}
+
+skip_if_installed() { # skip_if_installed <expected_archive_sha256>
+  if already_installed "$1"; then
+    say "camera-agent already installed at $INSTALL_DIR/$bin_name (SHA256 match), skipping download."
+    finish
+    exit 0
+  fi
+}
+
 # --- device mode: download from the phone's own /cli page ---------------------
 if [ -n "${CAMERA_AGENT_CLI_BASE:-}" ]; then
   base="$(printf '%s' "$CAMERA_AGENT_CLI_BASE" | sed 's:/*$::')"
@@ -117,9 +181,12 @@ if [ -n "${CAMERA_AGENT_CLI_BASE:-}" ]; then
       die "need curl or wget to download"
     fi
   }
+  fetch_device "$base/SHA256SUMS.txt" "$tmp/SHA256SUMS.txt" || die "download failed: $base/SHA256SUMS.txt"
+  expected="$(grep " $asset\$" "$tmp/SHA256SUMS.txt" | awk '{print $1}')"
+  [ -n "$expected" ] || die "no checksum entry for $asset in SHA256SUMS.txt"
+  skip_if_installed "$expected"
   say "Downloading $base/$asset"
   fetch_device "$base/$asset" "$tmp/$asset" || die "download failed: $base/$asset"
-  fetch_device "$base/SHA256SUMS.txt" "$tmp/SHA256SUMS.txt" || die "download failed: $base/SHA256SUMS.txt"
   # fall through to verify + extract + install below
 else
 
@@ -155,25 +222,22 @@ fi
 sums_url="$(grep -o '"browser_download_url"[[:space:]]*:[[:space:]]*"[^"]*SHA256SUMS.txt"' "$rel_json" | head -n 1 | sed 's/.*"\(http[^"]*\)"$/\1/')"
 [ -n "$sums_url" ] || die "SHA256SUMS.txt not found in release $tag"
 
-# --- download + verify -------------------------------------------------------
-say "Downloading $asset_url"
-fetch "$asset_url" "$tmp/$asset" || die "download failed: $asset_url"
+# --- download checksums first; skip when already installed ---------------------
 fetch "$sums_url" "$tmp/SHA256SUMS.txt" || die "download failed: $sums_url"
-fi
-
 expected="$(grep " $asset\$" "$tmp/SHA256SUMS.txt" | awk '{print $1}')"
 [ -n "$expected" ] || die "no checksum entry for $asset in SHA256SUMS.txt"
-if command -v sha256sum >/dev/null 2>&1; then
-  actual="$(sha256sum "$tmp/$asset" | awk '{print $1}')"
-elif command -v shasum >/dev/null 2>&1; then
-  actual="$(shasum -a 256 "$tmp/$asset" | awk '{print $1}')"
-else
-  die "need sha256sum or shasum to verify the download"
+skip_if_installed "$expected"
+
+say "Downloading $asset_url"
+fetch "$asset_url" "$tmp/$asset" || die "download failed: $asset_url"
 fi
+
+# --- verify --------------------------------------------------------------------
+actual="$(sha256_of "$tmp/$asset")"
 [ "$actual" = "$expected" ] || die "checksum mismatch for $asset (expected $expected, got $actual)"
 say "Checksum OK"
 
-# --- extract + install -------------------------------------------------------
+# --- extract -------------------------------------------------------------------
 mkdir -p "$tmp/extract"
 case "$asset" in
   *.tar.gz)
@@ -186,22 +250,19 @@ case "$asset" in
     ;;
 esac
 [ -f "$tmp/extract/$bin_name" ] || die "$bin_name not found inside $asset"
+binary_sha="$(sha256_of "$tmp/extract/$bin_name")"
 
+# --- install (skip the copy when the installed binary is identical) ------------
 mkdir -p "$INSTALL_DIR"
+if [ -z "$FORCE" ] && [ -f "$INSTALL_DIR/$bin_name" ] && [ "$(sha256_of "$INSTALL_DIR/$bin_name")" = "$binary_sha" ]; then
+  say "Already up to date: $INSTALL_DIR/$bin_name matches $asset, skipping install."
+  write_stamp "$expected" "$binary_sha"
+  finish
+  exit 0
+fi
 cp "$tmp/extract/$bin_name" "$INSTALL_DIR/$bin_name"
 chmod +x "$INSTALL_DIR/$bin_name"
+write_stamp "$expected" "$binary_sha"
 say "Installed: $INSTALL_DIR/$bin_name"
 
-# --- self-check --------------------------------------------------------------
-version_out="$("$INSTALL_DIR/$bin_name" version)" || die "installed binary failed to run"
-say "Self-check: $version_out"
-
-case ":$PATH:" in
-  *":$INSTALL_DIR:"*) ;;
-  *)
-    say ""
-    say "Note: $INSTALL_DIR is not on your PATH. Add it with:"
-    say "  export PATH=\"$INSTALL_DIR:\$PATH\""
-    ;;
-esac
-say "Done. Start with: camera-agent guide"
+finish
