@@ -240,7 +240,7 @@ public class HttpServer implements Runnable {
 
             // The panel page itself loads without sign-in: it probes
             // /api/status and signs in with Basic Auth from its login view.
-            if (!"/panel.html".equals(path) && !authorized(authHeader)) {
+            if (!"/panel.html".equals(path) && !"/health".equals(path) && !authorized(authHeader)) {
                 sendUnauthorized(out);
                 return;
             }
@@ -302,8 +302,9 @@ public class HttpServer implements Runnable {
                         updateCameraConfig(out, reqBody);
                     }
                 }
-            } else if ("/api/v1/warmup".equals(path) || "/api/v1/activate".equals(path)
-                    || "/api/warmup".equals(path) || "/api/activate".equals(path)) {
+            } else if ("/health".equals(path)) {
+                sendJson(out, 200, "{\"status\":\"ok\"}");
+            } else if ("/api/v1/warmup".equals(path)) {
                 String reqBody = "";
                 if ("POST".equals(method) || "PATCH".equals(method)) {
                     reqBody = readBody(in, contentLength);

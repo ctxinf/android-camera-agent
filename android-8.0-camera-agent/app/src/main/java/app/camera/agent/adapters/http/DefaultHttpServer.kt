@@ -251,7 +251,7 @@ class DefaultHttpServer(
                     sendJson(output, 200, """{"status":"ok"}""")
                 }
 
-                path == "/photo.jpg" || path == "/api/v1/photo" -> {
+                path == "/photo.jpg" -> {
                     val parsed = parseCameraOverride(output, rawQuery)
                     if (parsed.failed) return
                     handlePhoto(output, isHead = (method == "HEAD"), override = parsed.override)
@@ -265,7 +265,7 @@ class DefaultHttpServer(
                     handlePanel(output, isHead = (method == "HEAD"))
                 }
 
-                path == "/video.mjpeg" || path == "/api/v1/stream.mjpeg" -> {
+                path == "/video.mjpeg" -> {
                     val parsed = parseCameraOverride(output, rawQuery)
                     if (parsed.failed) return
                     handleMjpegStream(client, output, isHead = (method == "HEAD"), override = parsed.override)
@@ -279,7 +279,7 @@ class DefaultHttpServer(
                     handleCliAsset(output, path.substring("/cli/".length), isHead = (method == "HEAD"))
                 }
 
-                path == "/mcp" || path == "/api/mcp" || path == "/api/v1/mcp" -> {
+                path == "/mcp" -> {
                     if (method == "POST") {
                         val body = readBody(input, contentLength)
                         val response = mcpHandler.handleRequest(body)
@@ -298,11 +298,11 @@ class DefaultHttpServer(
                     }
                 }
 
-                path == "/api/status" || path == "/api/v1/status" -> {
+                path == "/api/status" -> {
                     handleStatus(output)
                 }
 
-                path == "/api/camera" || path == "/api/v1/config" -> {
+                path == "/api/camera" -> {
                     if (method == "GET" || method == "HEAD") {
                         handleGetConfig(output)
                     } else if (method == "POST" || method == "PATCH") {
@@ -313,7 +313,7 @@ class DefaultHttpServer(
                     }
                 }
 
-                path == "/api/v1/warmup" || path == "/api/v1/activate" || path == "/api/warmup" || path == "/api/activate" -> {
+                path == "/api/v1/warmup" -> {
                     val body = if (method == "POST" || method == "PATCH") readBody(input, contentLength) else ""
                     handleWarmup(output, body)
                 }

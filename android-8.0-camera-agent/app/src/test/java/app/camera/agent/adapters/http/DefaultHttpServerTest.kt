@@ -1,4 +1,13 @@
-package app.camera.agent.adapters.http
+packa
+    @Test
+    fun `alias paths are not served`() {
+        startServer()
+        for (path in listOf("/api/v1/photo", "/api/v1/stream.mjpeg", "/api/mcp", "/api/v1/mcp",
+            "/api/v1/status", "/api/v1/config", "/api/warmup", "/api/v1/activate", "/api/activate")) {
+            assertEquals("$path should 404", 404, requestStatus(path))
+        }
+    }
+ge app.camera.agent.adapters.http
 
 import app.camera.agent.camera.AlwaysClosePolicy
 import app.camera.agent.camera.CameraCoordinator
@@ -168,12 +177,12 @@ class DefaultHttpServerTest {
         settingsRepo.setHttpPathPrefix(" /cameras//front/ ")
         assertEquals(200, requestStatus("/cameras/front/health?probe=1"))
         assertEquals(200, requestStatus("/cameras/front/api/status"))
-        assertEquals(200, requestStatus("/cameras/front/api/v1/status"))
+        assertEquals(200, requestStatus("/cameras/front/api/status"))
         assertEquals(200, requestStatus("/cameras/front/api/camera"))
-        assertEquals(200, requestStatus("/cameras/front/api/v1/config"))
+        assertEquals(200, requestStatus("/cameras/front/api/camera"))
         assertEquals(200, requestStatus("/cameras/front/mcp"))
         assertEquals(200, requestStatus("/cameras/front/api/mcp"))
-        assertEquals(200, requestStatus("/cameras/front/api/v1/mcp"))
+        assertEquals(200, requestStatus("/cameras/front/mcp"))
         for (path in listOf("/health", "/api/status", "/mcp", "/cameras/frontal/health", "/cameras/frontier/api/status")) {
             assertEquals(path, 404, requestStatus(path))
         }
@@ -207,10 +216,10 @@ class DefaultHttpServerTest {
         for (http in listOf(false, true)) for (mcp in listOf(false, true)) {
             settingsRepo.setHttpEnabled(http)
             settingsRepo.setMcpEnabled(mcp)
-            for (path in listOf("/health", "/api/status", "/api/v1/status", "/api/camera")) {
+            for (path in listOf("/health", "/api/status", "/api/camera")) {
                 assertEquals(path, if (http) 200 else 404, requestStatus(path))
             }
-            for (path in listOf("/mcp", "/api/mcp", "/api/v1/mcp")) {
+            for (path in listOf("/mcp")) {
                 assertEquals(path, if (mcp) 200 else 404, requestStatus(path))
             }
         }
@@ -434,7 +443,7 @@ class DefaultHttpServerTest {
             coordinator.setEnabled(false)
         }
 
-        val url = URL("http://127.0.0.1:$serverPort/api/v1/photo")
+        val url = URL("http://127.0.0.1:$serverPort/photo.jpg")
         val conn = url.openConnection() as HttpURLConnection
         conn.connectTimeout = 3000
         conn.readTimeout = 3000
@@ -499,7 +508,7 @@ class DefaultHttpServerTest {
     @Test
     fun `config endpoint GET and POST updates retentionGracePeriodSec`() {
         // 1. GET initial config
-        val getUrl = URL("http://127.0.0.1:$serverPort/api/v1/config")
+        val getUrl = URL("http://127.0.0.1:$serverPort/api/camera")
         val getConn = getUrl.openConnection() as HttpURLConnection
         assertEquals(200, getConn.responseCode)
         val initialBody = getConn.inputStream.bufferedReader().readText()

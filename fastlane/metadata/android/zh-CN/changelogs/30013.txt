@@ -1,0 +1,1 @@
+删除全部别名 HTTP 路径，只保留规范端点（/photo.jpg、/video.mjpeg、/mcp、/api/status、/api/camera、/api/v1/warmup）；旧别名（/api/v1/photo 等）一律 404。Legacy 补上 GET /health。

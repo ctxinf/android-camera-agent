@@ -1,0 +1,1 @@
+Alias HTTP paths removed: only the canonical endpoints remain (/photo.jpg, /video.mjpeg, /mcp, /api/status, /api/camera, /api/v1/warmup). The old /api/v1/photo, /api/v1/stream.mjpeg, /api/mcp, /api/v1/mcp, /api/v1/status, /api/v1/config and warmup aliases now return 404. Legacy also gains GET /health.
