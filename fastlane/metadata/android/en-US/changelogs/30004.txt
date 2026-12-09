@@ -1,0 +1,1 @@
+Web panel: compact single-line header without the Web panel subtitle, proper SVG theme icons for auto/light/dark, Temporary controls renamed to Controls, a live bitrate badge next to the fps counter, and a fullscreen button inside the player (double-click toggles too).
