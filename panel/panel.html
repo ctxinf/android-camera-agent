@@ -47,8 +47,9 @@ body{
 .iconbtn{
   appearance:none;border:1px solid var(--border);background:var(--surface);color:var(--text);
   height:34px;min-width:34px;padding:0 9px;border-radius:999px;cursor:pointer;font-size:13px;
-  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;
 }
+@media(max-width:480px){ .brand{display:none} .topbar{gap:6px;padding:6px 10px} }
 .iconbtn svg{width:18px;height:18px;flex:none}
 .iconbtn:hover{background:var(--surface2)}
 main{max-width:1120px;margin:0 auto;padding:16px;display:grid;gap:16px}
@@ -86,13 +87,15 @@ canvas#view{width:100%;height:100%;display:block;object-fit:contain;background:#
 .btn:disabled{opacity:.5;cursor:default}
 .btn svg{width:18px;height:18px;flex:none}
 .field{margin:10px 0}
-.ctrl-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px 18px;margin:10px 0}
+.ctrl-row{display:grid;grid-template-columns:1.15fr 1fr;gap:10px 14px;margin:10px 0}
+.ctrl-row.sliders{grid-template-columns:1fr 1fr}
+@media(max-width:360px){ .ctrl-row,.ctrl-row.sliders{grid-template-columns:1fr} }
 .ctrl-cell{display:flex;align-items:center;gap:10px;min-width:0}
 .ctrl-label{font-size:13px;color:var(--muted);white-space:nowrap}
 .ctrl-cell .seg{flex:1}
-.ctrl-cell select{flex:1;min-width:0;min-height:40px;padding:8px 10px}
+.ctrl-cell select{flex:1;min-width:0;min-height:40px;padding:8px 8px;font-size:13px}
 .slider-cell input[type=range]{flex:1;min-width:56px;height:30px}
-.slider-cell output{font-size:13px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap;min-width:58px;text-align:right}
+.slider-cell output{font-size:12px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
 .badge-r{left:auto;right:10px}
 .field label{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:8px}
 .field label output{color:var(--text);font-weight:500;font-variant-numeric:tabular-nums}
@@ -214,7 +217,7 @@ footer{max-width:1120px;margin:0 auto;padding:0 16px 24px;font-size:12px;color:v
         <input type="number" id="resW" min="16" max="16384" placeholder="W">
         <input type="number" id="resH" min="16" max="16384" placeholder="H">
       </div>
-      <div class="ctrl-row">
+      <div class="ctrl-row sliders">
         <div class="ctrl-cell slider-cell"><span class="ctrl-label" data-i18n="fps">Frame rate</span><input type="range" id="fpsRange" min="1" max="60" step="1"><output id="fpsOut"></output></div>
         <div class="ctrl-cell slider-cell"><span class="ctrl-label" data-i18n="quality">JPEG quality</span><input type="range" id="qualityRange" min="10" max="100" step="1"><output id="qualityOut"></output></div>
       </div>

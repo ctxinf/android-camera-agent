@@ -1,0 +1,1 @@
+Web panel: camera/resolution and frame-rate/quality rows now truly share one line each at every width, and the top bar no longer wraps the sign-out label on narrow screens.
