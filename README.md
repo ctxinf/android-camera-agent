@@ -37,10 +37,11 @@ Install, grant camera permission, and use the connection URLs shown in the app. 
 
 ## CLI
 
-[`camera-agent`](cli/README.md) is a small cross-platform command line client (Zig, in [`cli/`](cli/)) for the device HTTP API: log in to a device by its endpoint URL, check status, grab photos, record MJPEG video, and switch lenses from a terminal or script. Camera options on `photo`/`video` are temporary — they apply to that capture only. Both commands print the effective parameters (device configuration merged with the temporary options) before capturing and the result with the time taken afterwards; `-q`/`--quiet` silences all output. Persistent per-client defaults can live in the CLI config file's `override` object (shared plus per-command fields, including the output location `out`), and named `profiles` in the same file hold several devices (select with `--profile`); see [`cli/README.md`](cli/README.md). `--no-overrides` skips the defaults for one capture. It ships in the same release and version as the app, and is also embedded in the app itself: open `http://PHONE_IP:8080/cli` to download it straight from the phone. Install it with one line, then start with `camera-agent guide`:
+[`camera-agent`](cli/README.md) is the command line client for the device HTTP API. It ships in the same release and version as the app, and is embedded in the app itself (`http://PHONE_IP:8080/cli`). Install:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ctxinf/android-camera-agent/main/install-cli.sh | sh
+camera-agent guide   # copy this to your agent
 ```
 
 ## Compared with
