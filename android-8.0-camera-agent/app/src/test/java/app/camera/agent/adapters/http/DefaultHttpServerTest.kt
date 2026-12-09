@@ -1,13 +1,4 @@
-packa
-    @Test
-    fun `alias paths are not served`() {
-        startServer()
-        for (path in listOf("/api/v1/photo", "/api/v1/stream.mjpeg", "/api/mcp", "/api/v1/mcp",
-            "/api/v1/status", "/api/v1/config", "/api/warmup", "/api/v1/activate", "/api/activate")) {
-            assertEquals("$path should 404", 404, requestStatus(path))
-        }
-    }
-ge app.camera.agent.adapters.http
+package app.camera.agent.adapters.http
 
 import app.camera.agent.camera.AlwaysClosePolicy
 import app.camera.agent.camera.CameraCoordinator
@@ -414,6 +405,14 @@ class DefaultHttpServerTest {
         conn.requestMethod = "GET"
 
         assertEquals(404, conn.responseCode)
+    }
+
+    @Test
+    fun `alias paths are not served`() {
+        for (path in listOf("/api/v1/photo", "/api/v1/stream.mjpeg", "/api/mcp", "/api/v1/mcp",
+            "/api/v1/status", "/api/v1/config", "/api/warmup", "/api/v1/activate", "/api/activate")) {
+            assertEquals(path, 404, requestStatus(path))
+        }
     }
 
     @Test
