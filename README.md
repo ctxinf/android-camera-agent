@@ -21,8 +21,7 @@ Turn a spare Android phone into an on-demand camera. View and control it yoursel
 
 ## What it does
 
-- **HTTP:** remote photos, MJPEG video, status, and camera controls.
-- **Web panel:** browser preview with temporary camera controls (facing, resolution, fps, quality, rotation) at `/panel.html`; it loads without sign-in and asks for the device credentials when the device requires them.
+- **HTTP:** remote photos, MJPEG video, status, camera controls, and a web panel.
 - **MCP server:** give AI agents camera access and control.
 - **Home Assistant & MQTT:** video via **MJPEG IP Camera**, entities and controls via **MQTT discovery**.
 - **CLI:** [`camera-agent`](cli/README.md) terminal client for status, photos, video and camera config, with per-client capture defaults and multi-device profiles; embedded in the app at `/cli`.
