@@ -1,0 +1,1 @@
+Legacy app: POST /api/v1/warmup (and its aliases) now exists, so camera-agent warmup no longer returns 404 against the Legacy app. It opens the camera for the requested duration and returns the same JSON as the main app.

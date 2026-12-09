@@ -546,6 +546,24 @@ public class CameraManager {
         handler.postDelayed(new CloseTask(), IDLE_CLOSE_DELAY_MS);
     }
 
+    /**
+     * Open the camera and hold it for durationMs so the next capture skips
+     * the cold start, then release the lease. Returns false when access is
+     * denied or the camera fails to open.
+     */
+    public boolean warmup(long durationMs) {
+        if (!acquire(10000)) {
+            return false;
+        }
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                release();
+            }
+        }, durationMs);
+        return true;
+    }
+
     /** Close the camera immediately, regardless of the idle delay. Used on shutdown. */
     public void shutdown() {
         handler.post(new Runnable() {

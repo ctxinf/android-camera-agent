@@ -302,6 +302,17 @@ public class HttpServer implements Runnable {
                         updateCameraConfig(out, reqBody);
                     }
                 }
+            } else if ("/api/v1/warmup".equals(path) || "/api/v1/activate".equals(path)
+                    || "/api/warmup".equals(path) || "/api/activate".equals(path)) {
+                String reqBody = "";
+                if ("POST".equals(method) || "PATCH".equals(method)) {
+                    reqBody = readBody(in, contentLength);
+                    if (reqBody == null) {
+                        sendError(out, 413, "Payload Too Large");
+                        return;
+                    }
+                }
+                serveWarmup(out, reqBody);
             } else {
                 sendError(out, 404, "Not Found");
             }
@@ -828,6 +839,38 @@ public class HttpServer implements Runnable {
         } catch (app.camera.agent.legacy.json.Json.JsonException e) {
             sendError(out, 400, "Invalid JSON");
         }
+    }
+
+    /**
+     * POST /api/v1/warmup {"durationSec":5}: open the camera ahead of a
+     * capture so the first frame skips the cold start. Mirrors the main
+     * app's handler, including the response shape.
+     */
+    private void serveWarmup(OutputStream out, String body) throws IOException {
+        if (!settings.cameraEnabled()) {
+            sendError(out, 503, "Camera service is suspended");
+            return;
+        }
+        long durationMs = 5000L;
+        if (body != null && !body.isEmpty()) {
+            try {
+                java.util.Map<String, Object> data = app.camera.agent.legacy.json.Json.parseObject(body);
+                Integer durationSec = configInt(data, "durationSec");
+                if (durationSec == null) durationSec = configInt(data, "duration");
+                if (durationSec != null && durationSec.intValue() > 0
+                        && durationSec.intValue() != Integer.MIN_VALUE) {
+                    durationMs = Math.max(1000L, Math.min(60000L, durationSec.intValue() * 1000L));
+                }
+            } catch (Exception ignored) {
+                // Like the main app: an unparsable body keeps the default.
+            }
+        }
+        if (!cameraManager.warmup(durationMs)) {
+            sendError(out, 503, "Failed to activate camera");
+            return;
+        }
+        sendJson(out, 200, "{\"status\":\"ok\",\"cameraState\":\"Active\",\"warmupDurationMs\":"
+                + durationMs + ",\"message\":\"Camera activated and warming up\"}");
     }
 
     /**

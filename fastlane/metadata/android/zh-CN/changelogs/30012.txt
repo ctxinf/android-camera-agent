@@ -1,0 +1,1 @@
+Legacy 版新增 POST /api/v1/warmup（及别名），camera-agent warmup 对 Legacy 版不再回 404；按请求时长打开相机预热，返回与主 app 相同的 JSON。
