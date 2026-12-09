@@ -3,7 +3,7 @@
     // Kept in sync with ../version.properties, which is the single
     // source of truth for the shared app+CLI version (build.zig reads
     // it when present and only falls back to this value standalone).
-    .version = "3.0.5",
+    .version = "3.0.6",
     .fingerprint = 0x596b7a5a40b9085d,
     .minimum_zig_version = "0.15.2",
     .dependencies = .{},

@@ -1,0 +1,1 @@
+Web panel icons now all come from the Lucide icon set (inlined SVG, ISC): camera, video, play/pause, sun/moon/contrast theme icons, maximize/minimize, download, external link, reset, sign in/out and language. No unicode glyph icons remain.

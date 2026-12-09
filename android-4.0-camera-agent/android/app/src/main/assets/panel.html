@@ -36,7 +36,8 @@ body{
   display:flex; align-items:center; gap:8px; padding:6px 14px;
 }
 .logo{width:28px;height:28px;border-radius:50%;background:var(--primary);display:flex;align-items:center;justify-content:center;flex:none}
-.logo svg{width:17px;height:17px;fill:var(--on-primary)}
+.logo{color:var(--on-primary)}
+.logo svg{width:17px;height:17px}
 .brand{font-size:17px;font-weight:500;letter-spacing:.1px;white-space:nowrap;line-height:1}
 .spacer{flex:1}
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:5px 10px;border-radius:999px;background:var(--surface2);color:var(--muted);white-space:nowrap}
@@ -48,7 +49,7 @@ body{
   height:34px;min-width:34px;padding:0 9px;border-radius:999px;cursor:pointer;font-size:13px;
   display:inline-flex;align-items:center;justify-content:center;gap:6px;
 }
-.iconbtn svg{width:18px;height:18px;fill:currentColor;flex:none}
+.iconbtn svg{width:18px;height:18px;flex:none}
 .iconbtn:hover{background:var(--surface2)}
 main{max-width:1120px;margin:0 auto;padding:16px;display:grid;gap:16px}
 @media(min-width:920px){ main{grid-template-columns:1.6fr 1fr;align-items:start} .col{display:grid;gap:16px} }
@@ -58,14 +59,15 @@ main{max-width:1120px;margin:0 auto;padding:16px;display:grid;gap:16px}
 .preview-wrap{position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:16/9}
 canvas#view{width:100%;height:100%;display:block;object-fit:contain;background:#000}
 .badge{position:absolute;top:10px;left:10px;display:flex;gap:8px}
-.badge span{font-size:11px;font-weight:600;letter-spacing:.6px;padding:4px 8px;border-radius:6px;background:rgba(0,0,0,.55);color:#fff}
+.badge>span{font-size:11px;font-weight:600;letter-spacing:.6px;padding:4px 8px;border-radius:6px;background:rgba(0,0,0,.55);color:#fff;display:inline-flex;align-items:center;gap:5px}
+.recdot{width:7px;height:7px;border-radius:50%;background:#fff;display:inline-block}
 .badge .live{background:#B91C1C}
 .badge .rec{background:#B91C1C;animation:blink 1.2s infinite}
 @keyframes blink{50%{opacity:.45}}
 .overlay-msg{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:20px;color:#e8eaed;background:rgba(0,0,0,.55);font-size:14px;line-height:1.6}
 .fsbtn{position:absolute;right:10px;bottom:10px;width:38px;height:38px;border-radius:10px;border:0;background:rgba(0,0,0,.55);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 .fsbtn:hover{background:rgba(0,0,0,.75)}
-.fsbtn svg{width:20px;height:20px;fill:currentColor}
+.fsbtn svg{width:20px;height:20px}
 .preview-wrap:fullscreen{aspect-ratio:auto;background:#000}
 .preview-wrap:fullscreen canvas#view{object-fit:contain}
 .preview-wrap.theater{position:fixed;inset:0;z-index:60;aspect-ratio:auto;border-radius:0;background:#000}
@@ -82,7 +84,7 @@ canvas#view{width:100%;height:100%;display:block;object-fit:contain;background:#
 .btn.primary:hover{background:var(--primary-hover)}
 .btn.recording{background:var(--err);color:#fff;border-color:transparent}
 .btn:disabled{opacity:.5;cursor:default}
-.btn svg{width:18px;height:18px;fill:currentColor}
+.btn svg{width:18px;height:18px;flex:none}
 .field{margin:14px 0}
 .field label{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:8px}
 .field label output{color:var(--text);font-weight:500;font-variant-numeric:tabular-nums}
@@ -114,17 +116,18 @@ select:focus,input:focus{outline:2px solid var(--primary);outline-offset:1px;bor
 html[data-theme="dark"] .toast{background:#EFF2F6;color:#151C17}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 footer{max-width:1120px;margin:0 auto;padding:0 16px 24px;font-size:12px;color:var(--muted);text-align:center}
+/* Icons: Lucide v0.469.0 (ISC license), inlined as SVG. */
 </style>
 </head>
 <body>
 <header class="topbar">
-  <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM9 2 7.2 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3.2L15 2H9zm3 15.5a5.5 5.5 0 1 1 0-11 5.5 5.5 0 0 1 0 11z"/></svg></div>
+  <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/> <circle cx="12" cy="13" r="3"/></svg></div>
   <div class="brand">Camera Agent</div>
   <div class="spacer"></div>
   <span class="pill" id="connPill"><span class="dot"></span><span id="connText">…</span></span>
-  <button class="iconbtn" id="langBtn" type="button" title="Language">EN</button>
+  <button class="iconbtn" id="langBtn" type="button" title="Language"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/> <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/> <path d="M2 12h20"/></svg><span id="langLabel">EN</span></button>
   <button class="iconbtn" id="themeBtn" type="button" title="Theme"></button>
-  <button class="iconbtn hidden" id="logoutBtn" type="button" data-i18n="logout">Sign out</button>
+  <button class="iconbtn hidden" id="logoutBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/> <polyline points="16 17 21 12 16 7"/> <line x1="21" x2="9" y1="12" y2="12"/></svg><span data-i18n="logout">Sign out</span></button>
 </header>
 
 <section id="loginView" class="login-wrap hidden">
@@ -137,7 +140,7 @@ footer{max-width:1120px;margin:0 auto;padding:0 16px 24px;font-size:12px;color:v
       <div class="field"><label for="loginPass" data-i18n="password">Password</label>
         <input id="loginPass" type="password" autocomplete="current-password" required></div>
       <div class="errbox" id="loginErr"></div>
-      <div class="actions"><button class="btn primary" type="submit" style="flex:1;justify-content:center" data-i18n="signinBtn">Sign in</button></div>
+      <div class="actions"><button class="btn primary" type="submit" style="flex:1;justify-content:center"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/> <polyline points="10 17 15 12 10 7"/> <line x1="15" x2="3" y1="12" y2="12"/></svg><span data-i18n="signinBtn">Sign in</span></button></div>
     </form>
   </div>
 </section>
@@ -149,7 +152,7 @@ footer{max-width:1120px;margin:0 auto;padding:0 16px 24px;font-size:12px;color:v
       <p class="sub" data-i18n="previewSub">Live MJPEG preview. Controls on this page are temporary: they apply to this preview and captures only, never to the stored device configuration.</p>
       <div class="preview-wrap">
         <canvas id="view" width="1280" height="720"></canvas>
-        <div class="badge"><span class="live hidden" id="liveBadge">LIVE</span><span class="rec hidden" id="recBadge">● REC</span><span id="fpsBadge" class="hidden"></span><span id="rateBadge" class="hidden"></span></div>
+        <div class="badge"><span class="live hidden" id="liveBadge">LIVE</span><span class="rec hidden" id="recBadge"><span class="recdot"></span><span id="recText">REC</span></span><span id="fpsBadge" class="hidden"></span><span id="rateBadge" class="hidden"></span></div>
         <div class="overlay-msg" id="overlayMsg"></div>
         <button class="fsbtn" id="fsBtn" type="button"></button>
       </div>
@@ -157,10 +160,10 @@ footer{max-width:1120px;margin:0 auto;padding:0 16px 24px;font-size:12px;color:v
       <div class="actions">
         <button class="btn" id="playBtn" type="button"></button>
         <button class="btn primary" id="photoBtn" type="button">
-          <svg viewBox="0 0 24 24"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM9 2 7.2 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3.2L15 2H9zm3 15.5a5.5 5.5 0 1 1 0-11 5.5 5.5 0 0 1 0 11z"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/> <circle cx="12" cy="13" r="3"/></svg>
           <span data-i18n="photo">Photo</span></button>
         <button class="btn" id="recBtn" type="button">
-          <svg viewBox="0 0 24 24"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/> <rect x="2" y="6" width="14" height="12" rx="2"/></svg>
           <span id="recLabel" data-i18n="record">Record</span></button>
       </div>
     </section>
@@ -170,8 +173,8 @@ footer{max-width:1120px;margin:0 auto;padding:0 16px 24px;font-size:12px;color:v
       <p class="sub" id="photoMeta"></p>
       <img id="photoImg" alt="">
       <div class="actions">
-        <a class="btn primary" id="photoDownload" href="#" download="photo.jpg" data-i18n="download">Download</a>
-        <a class="btn" id="photoOpen" href="#" target="_blank" rel="noopener" data-i18n="openFull">Open full size</a>
+        <a class="btn primary" id="photoDownload" href="#" download="photo.jpg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/> <polyline points="7 10 12 15 17 10"/> <line x1="12" x2="12" y1="15" y2="3"/></svg><span data-i18n="download">Download</span></a>
+        <a class="btn" id="photoOpen" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/> <path d="M10 14 21 3"/> <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg><span data-i18n="openFull">Open full size</span></a>
       </div>
     </section>
   </div>
@@ -222,7 +225,7 @@ footer{max-width:1120px;margin:0 auto;padding:0 16px 24px;font-size:12px;color:v
         <input type="range" id="rotationRange" min="-360" max="360" step="1" style="margin-top:6px">
       </div>
       <div class="actions">
-        <button class="btn" id="resetBtn" type="button" data-i18n="resetTemp">Reset to device defaults</button>
+        <button class="btn" id="resetBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/> <path d="M3 3v5h5"/></svg><span data-i18n="resetTemp">Reset to device defaults</span></button>
       </div>
     </section>
 
@@ -249,7 +252,7 @@ const t = k => (I18N[lang] && I18N[lang][k]) || I18N.en[k] || k;
 function applyLang(){
   document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
   document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
-  $("#langBtn").textContent = lang === "zh" ? "EN" : "中文";
+  $("#langLabel").textContent = lang === "zh" ? "EN" : "中文";
   updatePlayBtn(); updateOutputs(); renderDevice(); applyTheme(); updateFsBtn();
 }
 $("#langBtn").addEventListener("click", () => { lang = lang === "zh" ? "en" : "zh"; localStorage.setItem("ca_lang", lang); applyLang(); });
@@ -257,9 +260,9 @@ $("#langBtn").addEventListener("click", () => { lang = lang === "zh" ? "en" : "z
 // Theme: auto / light / dark
 let theme = localStorage.getItem("ca_theme") || "auto";
 const THEME_ICONS = {
-  auto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/></svg>',
-  light: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
-  dark: '<svg viewBox="0 0 24 24"><path d="M20.6 14.5A8.5 8.5 0 1 1 9.5 3.4a7 7 0 0 0 11.1 11.1z"/></svg>'
+  auto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/> <path d="M12 18a6 6 0 0 0 0-12v12z"/></svg>',
+  light: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/> <path d="M12 2v2"/> <path d="M12 20v2"/> <path d="m4.93 4.93 1.41 1.41"/> <path d="m17.66 17.66 1.41 1.41"/> <path d="M2 12h2"/> <path d="M20 12h2"/> <path d="m6.34 17.66-1.41 1.41"/> <path d="m19.07 4.93-1.41 1.41"/></svg>',
+  dark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>'
 };
 function applyTheme(){
   const dark = theme === "dark" || (theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
@@ -494,14 +497,14 @@ function stopStream(){
 }
 function updatePlayBtn(){
   $("#playBtn").innerHTML = streaming
-    ? '<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg><span>' + t("pause") + "</span>"
-    : '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span>' + t("play") + "</span>";
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="14" y="4" width="4" height="16" rx="1"/> <rect x="6" y="4" width="4" height="16" rx="1"/></svg><span>' + t("pause") + "</span>"
+    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg><span>' + t("play") + "</span>";
 }
 $("#playBtn").addEventListener("click", () => { streaming ? stopStream() : startStream(); });
 
 const FS_ICONS = {
-  enter: '<svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>',
-  exit: '<svg viewBox="0 0 24 24"><path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z"/></svg>'
+  enter: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"/> <path d="M21 8V5a2 2 0 0 0-2-2h-3"/> <path d="M3 16v3a2 2 0 0 0 2 2h3"/> <path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>',
+  exit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3"/> <path d="M21 8h-3a2 2 0 0 1-2-2V3"/> <path d="M3 16h3a2 2 0 0 1 2 2v3"/> <path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>'
 };
 function fsActive(){
   return !!document.fullscreenElement || $(".preview-wrap").classList.contains("theater");
@@ -586,7 +589,7 @@ $("#recBtn").addEventListener("click", () => {
   $("#recLabel").textContent = t("stop");
   recTimer = setInterval(() => {
     const s = Math.floor((Date.now() - recStart) / 1000);
-    $("#recBadge").textContent = "● REC " + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+    $("#recText").textContent = "REC " + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
   }, 500);
 });
 
