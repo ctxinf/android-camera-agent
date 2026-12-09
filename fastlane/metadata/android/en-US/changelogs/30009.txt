@@ -1,0 +1,1 @@
+Web panel: slider value readouts shortened (value plus a compact default marker) so the frame-rate and quality row no longer overlaps on narrow screens.

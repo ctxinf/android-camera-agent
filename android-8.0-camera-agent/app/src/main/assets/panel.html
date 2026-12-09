@@ -378,8 +378,8 @@ sliderWire("#fpsRange", "fps", "#fpsOut");
 sliderWire("#qualityRange", "quality", "#qualityOut");
 function updateOutputs(){
   const dflt = k => deviceCfg ? String(deviceCfg[k]) : "";
-  $("#fpsOut").textContent = temp.fps ? temp.fps + " fps" : (deviceCfg ? dflt("targetFps") + " fps (" + t("defaultLabel") + ")" : "");
-  $("#qualityOut").textContent = temp.quality || (deviceCfg ? dflt("jpegQuality") + " (" + t("defaultLabel") + ")" : "");
+  $("#fpsOut").textContent = temp.fps ? temp.fps : (deviceCfg ? dflt("targetFps") + "·" + t("defaultLabel") : "");
+  $("#qualityOut").textContent = temp.quality || (deviceCfg ? dflt("jpegQuality") + "·" + t("defaultLabel") : "");
   $("#rotationOut").textContent = (temp.rotation !== "" ? temp.rotation : (deviceCfg ? dflt("rotationOffset") : "0")) + "°";
   if (!temp.fps && deviceCfg) $("#fpsRange").value = deviceCfg.targetFps;
   if (!temp.quality && deviceCfg) $("#qualityRange").value = deviceCfg.jpegQuality;
