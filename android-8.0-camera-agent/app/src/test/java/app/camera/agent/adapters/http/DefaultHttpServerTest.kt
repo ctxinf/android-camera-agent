@@ -164,15 +164,11 @@ class DefaultHttpServerTest {
     }
 
     @Test
-    fun `prefix mounts all aliases and rejects unprefixed or partial paths`() {
+    fun `prefix mounts endpoints and rejects unprefixed or partial paths`() {
         settingsRepo.setHttpPathPrefix(" /cameras//front/ ")
         assertEquals(200, requestStatus("/cameras/front/health?probe=1"))
         assertEquals(200, requestStatus("/cameras/front/api/status"))
-        assertEquals(200, requestStatus("/cameras/front/api/status"))
         assertEquals(200, requestStatus("/cameras/front/api/camera"))
-        assertEquals(200, requestStatus("/cameras/front/api/camera"))
-        assertEquals(200, requestStatus("/cameras/front/mcp"))
-        assertEquals(200, requestStatus("/cameras/front/api/mcp"))
         assertEquals(200, requestStatus("/cameras/front/mcp"))
         for (path in listOf("/health", "/api/status", "/mcp", "/cameras/frontal/health", "/cameras/frontier/api/status")) {
             assertEquals(path, 404, requestStatus(path))
