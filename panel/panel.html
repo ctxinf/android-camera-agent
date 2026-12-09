@@ -68,6 +68,8 @@ canvas#view{width:100%;height:100%;display:block;object-fit:contain;background:#
 .fsbtn svg{width:20px;height:20px;fill:currentColor}
 .preview-wrap:fullscreen{aspect-ratio:auto;background:#000}
 .preview-wrap:fullscreen canvas#view{object-fit:contain}
+.preview-wrap.theater{position:fixed;inset:0;z-index:60;aspect-ratio:auto;border-radius:0;background:#000}
+.preview-wrap.theater canvas#view{object-fit:contain}
 .overlay-msg.show{display:flex}
 .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
 .btn{
@@ -501,8 +503,11 @@ const FS_ICONS = {
   enter: '<svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>',
   exit: '<svg viewBox="0 0 24 24"><path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z"/></svg>'
 };
+function fsActive(){
+  return !!document.fullscreenElement || $(".preview-wrap").classList.contains("theater");
+}
 function updateFsBtn(){
-  const fs = !!document.fullscreenElement;
+  const fs = fsActive();
   const btn = $("#fsBtn");
   btn.innerHTML = fs ? FS_ICONS.exit : FS_ICONS.enter;
   const label = t(fs ? "exitFullscreen" : "fullscreen");
@@ -510,12 +515,22 @@ function updateFsBtn(){
   btn.setAttribute("aria-label", label);
 }
 function toggleFullscreen(){
-  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-  else $(".preview-wrap").requestFullscreen().catch(() => {});
+  const wrap = $(".preview-wrap");
+  if (document.fullscreenElement){ document.exitFullscreen().catch(() => {}); return; }
+  if (wrap.classList.contains("theater")){ wrap.classList.remove("theater"); updateFsBtn(); return; }
+  /* Some browsers (notably iPhone Safari) refuse element fullscreen;
+     fall back to a fixed-position theater mode so the button still works. */
+  const req = wrap.requestFullscreen ? wrap.requestFullscreen() : Promise.reject(new Error("unsupported"));
+  req.catch(() => { wrap.classList.add("theater"); updateFsBtn(); });
 }
 $("#fsBtn").addEventListener("click", toggleFullscreen);
 $(".preview-wrap").addEventListener("dblclick", toggleFullscreen);
 document.addEventListener("fullscreenchange", updateFsBtn);
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && $(".preview-wrap").classList.contains("theater")){
+    $(".preview-wrap").classList.remove("theater"); updateFsBtn();
+  }
+});
 
 // Photo capture
 let photoUrl = null;
