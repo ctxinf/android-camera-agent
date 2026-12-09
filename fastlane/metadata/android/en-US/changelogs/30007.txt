@@ -1,0 +1,1 @@
+Web panel: the Controls block is compact now (camera and resolution share a row; frame rate and quality are single-line label-plus-slider rows; rotation keeps only the quarter-turn selector). The fps and bitrate badges moved to the top-right of the preview, and the play/pause button carries the green state styling while Photo and Record are plain action buttons.

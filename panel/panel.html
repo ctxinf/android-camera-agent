@@ -85,11 +85,19 @@ canvas#view{width:100%;height:100%;display:block;object-fit:contain;background:#
 .btn.recording{background:var(--err);color:#fff;border-color:transparent}
 .btn:disabled{opacity:.5;cursor:default}
 .btn svg{width:18px;height:18px;flex:none}
-.field{margin:14px 0}
+.field{margin:10px 0}
+.ctrl-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px 18px;margin:10px 0}
+.ctrl-cell{display:flex;align-items:center;gap:10px;min-width:0}
+.ctrl-label{font-size:13px;color:var(--muted);white-space:nowrap}
+.ctrl-cell .seg{flex:1}
+.ctrl-cell select{flex:1;min-width:0;min-height:40px;padding:8px 10px}
+.slider-cell input[type=range]{flex:1;min-width:56px;height:30px}
+.slider-cell output{font-size:13px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap;min-width:58px;text-align:right}
+.badge-r{left:auto;right:10px}
 .field label{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:8px}
 .field label output{color:var(--text);font-weight:500;font-variant-numeric:tabular-nums}
 .seg{display:flex;background:var(--surface2);border-radius:999px;padding:3px;gap:3px}
-.seg button{flex:1;appearance:none;border:0;background:transparent;color:var(--muted);padding:9px 6px;border-radius:999px;font-size:13px;cursor:pointer;min-height:40px}
+.seg button{flex:1;appearance:none;border:0;background:transparent;color:var(--muted);padding:7px 6px;border-radius:999px;font-size:13px;cursor:pointer;min-height:36px}
 .seg button[aria-pressed="true"]{background:var(--surface);color:var(--primary);box-shadow:var(--shadow);font-weight:600}
 input[type=range]{width:100%;accent-color:var(--primary);height:36px}
 select,input[type=text],input[type=password],input[type=number]{
@@ -152,14 +160,14 @@ footer{max-width:1120px;margin:0 auto;padding:0 16px 24px;font-size:12px;color:v
       <p class="sub" data-i18n="previewSub">Live MJPEG preview. Controls on this page are temporary: they apply to this preview and captures only, never to the stored device configuration.</p>
       <div class="preview-wrap">
         <canvas id="view" width="1280" height="720"></canvas>
-        <div class="badge"><span class="live hidden" id="liveBadge">LIVE</span><span class="rec hidden" id="recBadge"><span class="recdot"></span><span id="recText">REC</span></span><span id="fpsBadge" class="hidden"></span><span id="rateBadge" class="hidden"></span></div>
+        <div class="badge"><span class="live hidden" id="liveBadge">LIVE</span><span class="rec hidden" id="recBadge"><span class="recdot"></span><span id="recText">REC</span></span></div><div class="badge badge-r"><span id="fpsBadge" class="hidden"></span><span id="rateBadge" class="hidden"></span></div>
         <div class="overlay-msg" id="overlayMsg"></div>
         <button class="fsbtn" id="fsBtn" type="button"></button>
       </div>
       <div class="errbox" id="streamErr" style="margin-top:12px"></div>
       <div class="actions">
         <button class="btn" id="playBtn" type="button"></button>
-        <button class="btn primary" id="photoBtn" type="button">
+        <button class="btn" id="photoBtn" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/> <circle cx="12" cy="13" r="3"/></svg>
           <span data-i18n="photo">Photo</span></button>
         <button class="btn" id="recBtn" type="button">
@@ -183,36 +191,32 @@ footer{max-width:1120px;margin:0 auto;padding:0 16px 24px;font-size:12px;color:v
     <section class="card">
       <h2 data-i18n="tempControls">Temporary controls</h2>
       <p class="sub" data-i18n="tempSub">Applied to the preview stream and photo captures from this page.</p>
-      <div class="field">
-        <label><span data-i18n="facing">Camera</span></label>
-        <div class="seg" id="facingSeg" role="group">
-          <button type="button" data-v="back" data-i18n="back">Back</button>
-          <button type="button" data-v="front" data-i18n="front">Front</button>
-          <button type="button" data-v="external" data-i18n="external">External</button>
+      <div class="ctrl-row">
+        <div class="ctrl-cell"><span class="ctrl-label" data-i18n="facing">Camera</span>
+          <div class="seg" id="facingSeg" role="group">
+            <button type="button" data-v="back" data-i18n="back">Back</button>
+            <button type="button" data-v="front" data-i18n="front">Front</button>
+            <button type="button" data-v="external" data-i18n="external">External</button>
+          </div>
+        </div>
+        <div class="ctrl-cell"><span class="ctrl-label" data-i18n="resolution">Resolution</span>
+          <select id="resSel">
+            <option value="" data-i18n="deviceDefault">Device default</option>
+            <option value="1920x1080">1920 × 1080</option>
+            <option value="1280x720">1280 × 720</option>
+            <option value="960x540">960 × 540</option>
+            <option value="640x480">640 × 480</option>
+            <option value="custom" data-i18n="custom">Custom…</option>
+          </select>
         </div>
       </div>
-      <div class="field">
-        <label><span data-i18n="resolution">Resolution</span></label>
-        <select id="resSel">
-          <option value="" data-i18n="deviceDefault">Device default</option>
-          <option value="1920x1080">1920 × 1080</option>
-          <option value="1280x720">1280 × 720</option>
-          <option value="960x540">960 × 540</option>
-          <option value="640x480">640 × 480</option>
-          <option value="custom" data-i18n="custom">Custom…</option>
-        </select>
-        <div class="row hidden" id="resCustom" style="margin-top:10px">
-          <input type="number" id="resW" min="16" max="16384" placeholder="W">
-          <input type="number" id="resH" min="16" max="16384" placeholder="H">
-        </div>
+      <div class="row hidden" id="resCustom" style="margin:0 0 10px">
+        <input type="number" id="resW" min="16" max="16384" placeholder="W">
+        <input type="number" id="resH" min="16" max="16384" placeholder="H">
       </div>
-      <div class="field">
-        <label><span data-i18n="fps">Frame rate</span><output id="fpsOut"></output></label>
-        <input type="range" id="fpsRange" min="1" max="60" step="1">
-      </div>
-      <div class="field">
-        <label><span data-i18n="quality">JPEG quality</span><output id="qualityOut"></output></label>
-        <input type="range" id="qualityRange" min="10" max="100" step="1">
+      <div class="ctrl-row">
+        <div class="ctrl-cell slider-cell"><span class="ctrl-label" data-i18n="fps">Frame rate</span><input type="range" id="fpsRange" min="1" max="60" step="1"><output id="fpsOut"></output></div>
+        <div class="ctrl-cell slider-cell"><span class="ctrl-label" data-i18n="quality">JPEG quality</span><input type="range" id="qualityRange" min="10" max="100" step="1"><output id="qualityOut"></output></div>
       </div>
       <div class="field">
         <label><span data-i18n="rotation">Rotation</span><output id="rotationOut"></output></label>
@@ -222,7 +226,6 @@ footer{max-width:1120px;margin:0 auto;padding:0 16px 24px;font-size:12px;color:v
           <button type="button" data-v="180">180°</button>
           <button type="button" data-v="270">270°</button>
         </div>
-        <input type="range" id="rotationRange" min="-360" max="360" step="1" style="margin-top:6px">
       </div>
       <div class="actions">
         <button class="btn" id="resetBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/> <path d="M3 3v5h5"/></svg><span data-i18n="resetTemp">Reset to device defaults</span></button>
@@ -346,7 +349,6 @@ function segWire(id, key, isNum){
   seg.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
     seg.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
     temp[key] = b.dataset.v;
-    if (key === "rotation") $("#rotationRange").value = b.dataset.v;
     updateOutputs(); restartStreamSoon();
   }));
   const first = seg.querySelector("button");
@@ -371,11 +373,6 @@ function sliderWire(id, key, outId, suffix){
 }
 sliderWire("#fpsRange", "fps", "#fpsOut");
 sliderWire("#qualityRange", "quality", "#qualityOut");
-$("#rotationRange").addEventListener("input", e => {
-  temp.rotation = e.target.value;
-  document.querySelectorAll("#rotSeg button").forEach(x => x.setAttribute("aria-pressed", x.dataset.v === e.target.value ? "true" : "false"));
-  updateOutputs(); restartStreamSoon();
-});
 function updateOutputs(){
   const dflt = k => deviceCfg ? String(deviceCfg[k]) : "";
   $("#fpsOut").textContent = temp.fps ? temp.fps + " fps" : (deviceCfg ? dflt("targetFps") + " fps (" + t("defaultLabel") + ")" : "");
@@ -383,7 +380,6 @@ function updateOutputs(){
   $("#rotationOut").textContent = (temp.rotation !== "" ? temp.rotation : (deviceCfg ? dflt("rotationOffset") : "0")) + "°";
   if (!temp.fps && deviceCfg) $("#fpsRange").value = deviceCfg.targetFps;
   if (!temp.quality && deviceCfg) $("#qualityRange").value = deviceCfg.jpegQuality;
-  if (temp.rotation === "" && deviceCfg) $("#rotationRange").value = deviceCfg.rotationOffset;
 }
 $("#resetBtn").addEventListener("click", () => {
   temp.facing = "back"; temp.width = ""; temp.height = ""; temp.fps = ""; temp.quality = ""; temp.rotation = "";
@@ -496,6 +492,7 @@ function stopStream(){
   updatePlayBtn();
 }
 function updatePlayBtn(){
+  $("#playBtn").classList.toggle("primary", streaming);
   $("#playBtn").innerHTML = streaming
     ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="14" y="4" width="4" height="16" rx="1"/> <rect x="6" y="4" width="4" height="16" rx="1"/></svg><span>' + t("pause") + "</span>"
     : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg><span>' + t("play") + "</span>";
