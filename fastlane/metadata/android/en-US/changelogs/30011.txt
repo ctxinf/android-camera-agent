@@ -1,0 +1,1 @@
+Web panel: slider readouts show the plain value (muted while at the device default), the preview description line is gone, and an API section under Controls lists the same endpoints as the app UI with links and descriptions (warmup sends its POST on tap).

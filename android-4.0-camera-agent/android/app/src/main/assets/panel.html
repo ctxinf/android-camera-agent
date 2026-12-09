@@ -91,6 +91,7 @@ canvas#view{width:100%;height:100%;display:block;object-fit:contain;background:#
 .slider-row{display:flex;align-items:center;gap:14px;margin:8px 0}
 .slider-row .ctrl-label{display:inline-flex;gap:8px;align-items:baseline;min-width:118px}
 .slider-row output{font-size:13px;font-weight:500;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
+.slider-row output.dflt{color:var(--muted);font-weight:400}
 .slider-row input[type=range]{flex:1;min-width:60px;height:30px}
 .rot-row{grid-template-columns:1.6fr 1fr}
 .reset-cell{justify-content:flex-end}
@@ -99,6 +100,13 @@ canvas#view{width:100%;height:100%;display:block;object-fit:contain;background:#
 .card-head .head-text{flex:1;min-width:0}
 .card-head .btn{min-height:38px;padding:7px 14px;font-size:13px;flex:none}
 .card-head .btn[aria-expanded="true"]{background:var(--primary-soft)}
+.api-list{display:grid;gap:2px}
+.api-row{display:flex;flex-direction:column;gap:2px;padding:9px 10px;border-radius:10px;text-decoration:none;color:var(--text);background:transparent;border:0;text-align:left;cursor:pointer;font:inherit;width:100%}
+.api-row:hover{background:var(--surface2)}
+.api-main{display:flex;align-items:center;gap:8px}
+.api-path{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13.5px;font-weight:600;color:var(--primary)}
+.api-method{font-size:10.5px;font-weight:600;letter-spacing:.4px;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:1px 7px}
+.api-desc{font-size:12.5px;color:var(--muted);line-height:1.5}
 @media(max-width:360px){ .ctrl-row{grid-template-columns:1fr} }
 .ctrl-cell{display:flex;align-items:center;gap:10px;min-width:0}
 .ctrl-label{font-size:13px;color:var(--muted);white-space:nowrap}
@@ -170,7 +178,6 @@ footer{max-width:960px;margin:0 auto;padding:0 16px 24px;font-size:12px;color:va
   <div class="col">
     <section class="card">
       <h2 data-i18n="preview">Preview</h2>
-      <p class="sub" data-i18n="previewSub">Live MJPEG preview. Controls on this page are temporary: they apply to this preview and captures only, never to the stored device configuration.</p>
       <div class="preview-wrap">
         <canvas id="view" width="1280" height="720"></canvas>
         <div class="badge"><span class="live hidden" id="liveBadge">LIVE</span><span class="rec hidden" id="recBadge"><span class="recdot"></span><span id="recText">REC</span></span></div><div class="badge badge-r"><span id="fpsBadge" class="hidden"></span><span id="rateBadge" class="hidden"></span></div>
@@ -244,6 +251,21 @@ footer{max-width:960px;margin:0 auto;padding:0 16px 24px;font-size:12px;color:va
       </div>
     </section>
 
+    <section class="card">
+      <h2>API</h2>
+      <p class="sub" data-i18n="apiSub">The same endpoints listed in the app. Tap a path to open it.</p>
+      <div class="api-list">
+        <a class="api-row" href="photo.jpg" target="_blank" rel="noopener"><span class="api-main"><span class="api-path">/photo.jpg</span><span class="api-method">GET</span></span><span class="api-desc" data-i18n="apiPhotoDesc">Take a single real-time photo. Supports HEAD activity detection. Home Assistant Still Image URL.</span></a>
+        <a class="api-row" href="video.mjpeg" target="_blank" rel="noopener"><span class="api-main"><span class="api-path">/video.mjpeg</span><span class="api-method">GET</span></span><span class="api-desc" data-i18n="apiVideoDesc">Standard continuous MJPEG stream for browsers and VLC. Home Assistant MJPEG URL.</span></a>
+        <a class="api-row" href="api/status" target="_blank" rel="noopener"><span class="api-main"><span class="api-path">/api/status</span><span class="api-method">GET</span></span><span class="api-desc" data-i18n="apiStatusDesc">Camera state, lens, resolution, frame rate and connection counts.</span></a>
+        <a class="api-row" href="api/camera" target="_blank" rel="noopener"><span class="api-main"><span class="api-path">/api/camera</span><span class="api-method">GET · POST</span></span><span class="api-desc" data-i18n="apiCameraDesc">Read or modify the stored camera configuration.</span></a>
+        <a class="api-row" href="mcp" target="_blank" rel="noopener"><span class="api-main"><span class="api-path">/mcp</span><span class="api-method">POST</span></span><span class="api-desc" data-i18n="apiMcpDesc">Model Context Protocol endpoint: get_photo, get_status and more tools.</span></a>
+        <button class="api-row" id="warmupBtn" type="button"><span class="api-main"><span class="api-path">/api/v1/warmup</span><span class="api-method">POST</span></span><span class="api-desc" data-i18n="apiWarmupDesc">Warm up the camera hardware to skip the first-frame cold start. Tap to send.</span></button>
+        <a class="api-row" href="health" target="_blank" rel="noopener"><span class="api-main"><span class="api-path">/health</span><span class="api-method">GET</span></span><span class="api-desc" data-i18n="apiHealthDesc">Lightweight health probe. Always public, even with Basic Auth on.</span></a>
+        <a class="api-row" href="cli" target="_blank" rel="noopener"><span class="api-main"><span class="api-path">/cli</span><span class="api-method">GET</span></span><span class="api-desc" data-i18n="apiCliDesc">Download the camera-agent command-line client from this device.</span></a>
+      </div>
+    </section>
+
     <section class="card hidden" id="deviceCard">
       <h2 data-i18n="device">Device</h2>
       <p class="sub" data-i18n="deviceSub">Stored configuration and live status from the device APIs.</p>
@@ -259,8 +281,8 @@ footer{max-width:960px;margin:0 auto;padding:0 16px 24px;font-size:12px;color:va
 "use strict";
 const $ = s => document.querySelector(s);
 const I18N = {
-  en:{logout:"Sign out",signin:"Sign in",signinSub:"This device requires authentication. Enter the username and password set in the app.",username:"Username",password:"Password",signinBtn:"Sign in",preview:"Preview",previewSub:"Live MJPEG preview. Controls on this page are temporary: they apply to this preview and captures only, never to the stored device configuration.",photo:"Photo",record:"Record",stop:"Stop",play:"Play",pause:"Pause",lastPhoto:"Last photo",download:"Download",openFull:"Open full size",tempControls:"Controls",tempSub:"Applies only to this page's preview stream and photo captures.",facing:"Camera",back:"Back",front:"Front",external:"External",resolution:"Resolution",deviceDefault:"Device default",custom:"Custom…",fps:"Frame rate",quality:"JPEG quality",rotation:"Rotation",resetTemp:"Reset to device defaults",device:"Device",deviceSub:"Stored configuration and live status from the device APIs.",footerNote:"Controls on this page never change the stored device configuration.",connecting:"Connecting…",online:"Online",offline:"Offline",authNeeded:"Authentication required",badCreds:"Sign-in failed. Check the username and password.",streamStopped:"Preview stopped.",cameraUnavailable:"Camera unavailable",retry:"Retry",photoSaved:"Photo captured",photoFailed:"Photo failed",recSaved:"Recording saved",recUnsupported:"Recording is not supported in this browser.",defaultLabel:"default",state:"Camera state",storedFacing:"Stored camera",storedSize:"Stored size",storedFps:"Stored fps",storedQuality:"Stored quality",storedRotation:"Stored rotation",streams:"Active streams",sdk:"Android SDK",enabled:"Camera enabled",yes:"Yes",no:"No",noteTemp:"Preview and captures use the page controls. The stored values above stay unchanged.",extHint:"External cameras need the Android 8.0+ app.",theme:"Theme",themeAuto:"Auto",themeLight:"Light",themeDark:"Dark",fullscreen:"Full screen",exitFullscreen:"Exit full screen",deviceStatus:"Device status"},
-  zh:{logout:"退出登录",signin:"登录",signinSub:"此设备需要鉴权。请输入在 app 中设置的用户名和密码。",username:"用户名",password:"密码",signinBtn:"登录",preview:"预览",previewSub:"MJPEG 实时预览。本页的控制都是临时的：只对本次预览和拍摄生效，不会改设备保存的配置。",photo:"拍照",record:"录制",stop:"停止",play:"播放",pause:"暂停",lastPhoto:"最近照片",download:"下载",openFull:"查看原图",tempControls:"控制",tempSub:"仅应用于本页的预览流和拍照。",facing:"镜头",back:"后置",front:"前置",external:"外置",resolution:"分辨率",deviceDefault:"设备默认",custom:"自定义…",fps:"帧率",quality:"JPEG 质量",rotation:"旋转",resetTemp:"恢复设备默认",device:"设备",deviceSub:"来自设备 API 的保存配置与实时状态。",footerNote:"本页的控制不会改设备保存的配置。",connecting:"连接中…",online:"在线",offline:"离线",authNeeded:"需要登录",badCreds:"登录失败，请检查用户名和密码。",streamStopped:"预览已停止。",cameraUnavailable:"相机不可用",retry:"重试",photoSaved:"拍照完成",photoFailed:"拍照失败",recSaved:"录制已保存",recUnsupported:"此浏览器不支持录制。",defaultLabel:"默认",state:"相机状态",storedFacing:"保存镜头",storedSize:"保存分辨率",storedFps:"保存帧率",storedQuality:"保存质量",storedRotation:"保存旋转",streams:"活动流",sdk:"Android SDK",enabled:"相机启用",yes:"是",no:"否",noteTemp:"预览和拍摄使用本页控制，上面的保存值不会被改动。",extHint:"外置相机需要 Android 8.0+ 版 app。",theme:"主题",themeAuto:"自适应",themeLight:"亮色",themeDark:"暗色",fullscreen:"全屏",exitFullscreen:"退出全屏",deviceStatus:"设备状态"}
+  en:{logout:"Sign out",signin:"Sign in",signinSub:"This device requires authentication. Enter the username and password set in the app.",username:"Username",password:"Password",signinBtn:"Sign in",preview:"Preview",photo:"Photo",record:"Record",stop:"Stop",play:"Play",pause:"Pause",lastPhoto:"Last photo",download:"Download",openFull:"Open full size",tempControls:"Controls",tempSub:"Applies only to this page's preview stream and photo captures.",facing:"Camera",back:"Back",front:"Front",external:"External",resolution:"Resolution",deviceDefault:"Device default",custom:"Custom…",fps:"Frame rate",quality:"JPEG quality",rotation:"Rotation",resetTemp:"Reset to device defaults",device:"Device",deviceSub:"Stored configuration and live status from the device APIs.",footerNote:"Controls on this page never change the stored device configuration.",connecting:"Connecting…",online:"Online",offline:"Offline",authNeeded:"Authentication required",badCreds:"Sign-in failed. Check the username and password.",streamStopped:"Preview stopped.",cameraUnavailable:"Camera unavailable",retry:"Retry",photoSaved:"Photo captured",photoFailed:"Photo failed",recSaved:"Recording saved",recUnsupported:"Recording is not supported in this browser.",defaultLabel:"default",state:"Camera state",storedFacing:"Stored camera",storedSize:"Stored size",storedFps:"Stored fps",storedQuality:"Stored quality",storedRotation:"Stored rotation",streams:"Active streams",sdk:"Android SDK",enabled:"Camera enabled",yes:"Yes",no:"No",noteTemp:"Preview and captures use the page controls. The stored values above stay unchanged.",extHint:"External cameras need the Android 8.0+ app.",theme:"Theme",themeAuto:"Auto",themeLight:"Light",themeDark:"Dark",fullscreen:"Full screen",exitFullscreen:"Exit full screen",deviceStatus:"Device status",apiSub:"The same endpoints listed in the app. Tap a path to open it.",apiPhotoDesc:"Take a single real-time photo. Supports HEAD activity detection. Home Assistant Still Image URL.",apiVideoDesc:"Standard continuous MJPEG stream for browsers and VLC. Home Assistant MJPEG URL.",apiStatusDesc:"Camera state, lens, resolution, frame rate and connection counts.",apiCameraDesc:"Read or modify the stored camera configuration.",apiMcpDesc:"Model Context Protocol endpoint: get_photo, get_status and more tools.",apiWarmupDesc:"Warm up the camera hardware to skip the first-frame cold start. Tap to send.",apiHealthDesc:"Lightweight health probe. Always public, even with Basic Auth on.",apiCliDesc:"Download the camera-agent command-line client from this device.",warmupOk:"Warmup sent",warmupFailed:"Warmup failed"},
+  zh:{logout:"退出登录",signin:"登录",signinSub:"此设备需要鉴权。请输入在 app 中设置的用户名和密码。",username:"用户名",password:"密码",signinBtn:"登录",preview:"预览",photo:"拍照",record:"录制",stop:"停止",play:"播放",pause:"暂停",lastPhoto:"最近照片",download:"下载",openFull:"查看原图",tempControls:"控制",tempSub:"仅应用于本页的预览流和拍照。",facing:"镜头",back:"后置",front:"前置",external:"外置",resolution:"分辨率",deviceDefault:"设备默认",custom:"自定义…",fps:"帧率",quality:"JPEG 质量",rotation:"旋转",resetTemp:"恢复设备默认",device:"设备",deviceSub:"来自设备 API 的保存配置与实时状态。",footerNote:"本页的控制不会改设备保存的配置。",connecting:"连接中…",online:"在线",offline:"离线",authNeeded:"需要登录",badCreds:"登录失败，请检查用户名和密码。",streamStopped:"预览已停止。",cameraUnavailable:"相机不可用",retry:"重试",photoSaved:"拍照完成",photoFailed:"拍照失败",recSaved:"录制已保存",recUnsupported:"此浏览器不支持录制。",defaultLabel:"默认",state:"相机状态",storedFacing:"保存镜头",storedSize:"保存分辨率",storedFps:"保存帧率",storedQuality:"保存质量",storedRotation:"保存旋转",streams:"活动流",sdk:"Android SDK",enabled:"相机启用",yes:"是",no:"否",noteTemp:"预览和拍摄使用本页控制，上面的保存值不会被改动。",extHint:"外置相机需要 Android 8.0+ 版 app。",theme:"主题",themeAuto:"自适应",themeLight:"亮色",themeDark:"暗色",fullscreen:"全屏",exitFullscreen:"退出全屏",deviceStatus:"设备状态",apiSub:"与 app 界面相同的接口列表，点击路径跳转。",apiPhotoDesc:"单张实时抓图拍照，支持 HEAD 探活。Home Assistant 的 Still Image URL。",apiVideoDesc:"标准 MJPEG 连续流，浏览器与 VLC 可播。Home Assistant 的 MJPEG URL。",apiStatusDesc:"相机状态、镜头、分辨率、帧率与连接数。",apiCameraDesc:"读取或修改保存的相机配置。",apiMcpDesc:"MCP 协议端点：get_photo、get_status 等工具。",apiWarmupDesc:"预热相机硬件，消除首帧冷启动延迟。点击发送。",apiHealthDesc:"轻量探活接口，开启 Basic Auth 时也免鉴权。",apiCliDesc:"从设备下载 camera-agent 命令行客户端。",warmupOk:"预热已发送",warmupFailed:"预热失败"}
 };
 let lang = localStorage.getItem("ca_lang") || ((navigator.language||"en").toLowerCase().startsWith("zh") ? "zh" : "en");
 const t = k => (I18N[lang] && I18N[lang][k]) || I18N.en[k] || k;
@@ -387,12 +409,22 @@ sliderWire("#fpsRange", "fps", "#fpsOut");
 sliderWire("#qualityRange", "quality", "#qualityOut");
 function updateOutputs(){
   const dflt = k => deviceCfg ? String(deviceCfg[k]) : "";
-  $("#fpsOut").textContent = temp.fps ? temp.fps : (deviceCfg ? dflt("targetFps") + "·" + t("defaultLabel") : "");
-  $("#qualityOut").textContent = temp.quality || (deviceCfg ? dflt("jpegQuality") + "·" + t("defaultLabel") : "");
+  const fpsOut = $("#fpsOut"), qOut = $("#qualityOut");
+  fpsOut.textContent = temp.fps || (deviceCfg ? dflt("targetFps") : "");
+  fpsOut.classList.toggle("dflt", !temp.fps);
+  qOut.textContent = temp.quality || (deviceCfg ? dflt("jpegQuality") : "");
+  qOut.classList.toggle("dflt", !temp.quality);
   $("#rotationOut").textContent = (temp.rotation !== "" ? temp.rotation : (deviceCfg ? dflt("rotationOffset") : "0")) + "°";
   if (!temp.fps && deviceCfg) $("#fpsRange").value = deviceCfg.targetFps;
   if (!temp.quality && deviceCfg) $("#qualityRange").value = deviceCfg.jpegQuality;
 }
+$("#warmupBtn").addEventListener("click", async () => {
+  try {
+    const r = await api("api/v1/warmup", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({durationSec:5})});
+    if (r.status === 401){ auth = ""; sessionStorage.removeItem("ca_auth"); showLogin(); return; }
+    toast(r.ok ? t("warmupOk") : t("warmupFailed") + " · HTTP " + r.status);
+  } catch(e){ toast(t("warmupFailed")); }
+});
 $("#deviceToggleBtn").addEventListener("click", () => {
   const card = $("#deviceCard");
   const show = card.classList.contains("hidden");
