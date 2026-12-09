@@ -1,0 +1,1 @@
+Web panel layout: single column on desktop too (preview row, then controls). Frame rate and quality are separate label-plus-value slider rows; rotation and Reset share one compact row. Device information moved behind a Device status button at the right of the Controls header.

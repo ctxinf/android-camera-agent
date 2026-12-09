@@ -52,8 +52,8 @@ body{
 @media(max-width:480px){ .brand{display:none} .topbar{gap:6px;padding:6px 10px} }
 .iconbtn svg{width:18px;height:18px;flex:none}
 .iconbtn:hover{background:var(--surface2)}
-main{max-width:1120px;margin:0 auto;padding:16px;display:grid;gap:16px}
-@media(min-width:920px){ main{grid-template-columns:1.6fr 1fr;align-items:start} .col{display:grid;gap:16px} }
+main{max-width:960px;margin:0 auto;padding:16px;display:grid;gap:16px}
+.col{display:grid;gap:16px}
 .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px}
 .card h2{margin:0 0 4px;font-size:16px;font-weight:500}
 .card .sub{margin:0 0 12px;font-size:13px;color:var(--muted);line-height:1.5}
@@ -88,8 +88,18 @@ canvas#view{width:100%;height:100%;display:block;object-fit:contain;background:#
 .btn svg{width:18px;height:18px;flex:none}
 .field{margin:10px 0}
 .ctrl-row{display:grid;grid-template-columns:1.15fr 1fr;gap:10px 14px;margin:10px 0}
-.ctrl-row.sliders{grid-template-columns:1fr 1fr}
-@media(max-width:360px){ .ctrl-row,.ctrl-row.sliders{grid-template-columns:1fr} }
+.slider-row{display:flex;align-items:center;gap:14px;margin:8px 0}
+.slider-row .ctrl-label{display:inline-flex;gap:8px;align-items:baseline;min-width:118px}
+.slider-row output{font-size:13px;font-weight:500;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
+.slider-row input[type=range]{flex:1;min-width:60px;height:30px}
+.rot-row{grid-template-columns:1.6fr 1fr}
+.reset-cell{justify-content:flex-end}
+.reset-cell .btn{min-height:38px;padding:7px 14px;font-size:13px}
+.card-head{display:flex;align-items:flex-start;gap:12px}
+.card-head .head-text{flex:1;min-width:0}
+.card-head .btn{min-height:38px;padding:7px 14px;font-size:13px;flex:none}
+.card-head .btn[aria-expanded="true"]{background:var(--primary-soft)}
+@media(max-width:360px){ .ctrl-row{grid-template-columns:1fr} }
 .ctrl-cell{display:flex;align-items:center;gap:10px;min-width:0}
 .ctrl-label{font-size:13px;color:var(--muted);white-space:nowrap}
 .ctrl-cell .seg{flex:1}
@@ -126,7 +136,7 @@ select:focus,input:focus{outline:2px solid var(--primary);outline-offset:1px;bor
 }
 html[data-theme="dark"] .toast{background:#EFF2F6;color:#151C17}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
-footer{max-width:1120px;margin:0 auto;padding:0 16px 24px;font-size:12px;color:var(--muted);text-align:center}
+footer{max-width:960px;margin:0 auto;padding:0 16px 24px;font-size:12px;color:var(--muted);text-align:center}
 /* Icons: Lucide v0.469.0 (ISC license), inlined as SVG. */
 </style>
 </head>
@@ -192,8 +202,10 @@ footer{max-width:1120px;margin:0 auto;padding:0 16px 24px;font-size:12px;color:v
 
   <div class="col">
     <section class="card">
-      <h2 data-i18n="tempControls">Temporary controls</h2>
-      <p class="sub" data-i18n="tempSub">Applied to the preview stream and photo captures from this page.</p>
+      <div class="card-head"><div class="head-text">
+        <h2 data-i18n="tempControls">Controls</h2>
+        <p class="sub" data-i18n="tempSub">Applies only to this page's preview stream and photo captures.</p>
+      </div><button class="btn" id="deviceToggleBtn" type="button" aria-expanded="false" aria-controls="deviceCard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg><span data-i18n="deviceStatus">Device status</span></button></div>
       <div class="ctrl-row">
         <div class="ctrl-cell"><span class="ctrl-label" data-i18n="facing">Camera</span>
           <div class="seg" id="facingSeg" role="group">
@@ -217,25 +229,22 @@ footer{max-width:1120px;margin:0 auto;padding:0 16px 24px;font-size:12px;color:v
         <input type="number" id="resW" min="16" max="16384" placeholder="W">
         <input type="number" id="resH" min="16" max="16384" placeholder="H">
       </div>
-      <div class="ctrl-row sliders">
-        <div class="ctrl-cell slider-cell"><span class="ctrl-label" data-i18n="fps">Frame rate</span><input type="range" id="fpsRange" min="1" max="60" step="1"><output id="fpsOut"></output></div>
-        <div class="ctrl-cell slider-cell"><span class="ctrl-label" data-i18n="quality">JPEG quality</span><input type="range" id="qualityRange" min="10" max="100" step="1"><output id="qualityOut"></output></div>
-      </div>
-      <div class="field">
-        <label><span data-i18n="rotation">Rotation</span><output id="rotationOut"></output></label>
-        <div class="seg" id="rotSeg" role="group">
-          <button type="button" data-v="0">0°</button>
-          <button type="button" data-v="90">90°</button>
-          <button type="button" data-v="180">180°</button>
-          <button type="button" data-v="270">270°</button>
+      <div class="slider-row"><span class="ctrl-label"><span data-i18n="fps">Frame rate</span><output id="fpsOut"></output></span><input type="range" id="fpsRange" min="1" max="60" step="1"></div>
+      <div class="slider-row"><span class="ctrl-label"><span data-i18n="quality">JPEG quality</span><output id="qualityOut"></output></span><input type="range" id="qualityRange" min="10" max="100" step="1"></div>
+      <div class="ctrl-row rot-row">
+        <div class="ctrl-cell"><span class="ctrl-label"><span data-i18n="rotation">Rotation</span> <output id="rotationOut"></output></span>
+          <div class="seg" id="rotSeg" role="group">
+            <button type="button" data-v="0">0°</button>
+            <button type="button" data-v="90">90°</button>
+            <button type="button" data-v="180">180°</button>
+            <button type="button" data-v="270">270°</button>
+          </div>
         </div>
-      </div>
-      <div class="actions">
-        <button class="btn" id="resetBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/> <path d="M3 3v5h5"/></svg><span data-i18n="resetTemp">Reset to device defaults</span></button>
+        <div class="ctrl-cell reset-cell"><button class="btn" id="resetBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/> <path d="M3 3v5h5"/></svg><span data-i18n="resetTemp">Reset to device defaults</span></button></div>
       </div>
     </section>
 
-    <section class="card">
+    <section class="card hidden" id="deviceCard">
       <h2 data-i18n="device">Device</h2>
       <p class="sub" data-i18n="deviceSub">Stored configuration and live status from the device APIs.</p>
       <dl class="kv" id="deviceKv"></dl>
@@ -250,8 +259,8 @@ footer{max-width:1120px;margin:0 auto;padding:0 16px 24px;font-size:12px;color:v
 "use strict";
 const $ = s => document.querySelector(s);
 const I18N = {
-  en:{logout:"Sign out",signin:"Sign in",signinSub:"This device requires authentication. Enter the username and password set in the app.",username:"Username",password:"Password",signinBtn:"Sign in",preview:"Preview",previewSub:"Live MJPEG preview. Controls on this page are temporary: they apply to this preview and captures only, never to the stored device configuration.",photo:"Photo",record:"Record",stop:"Stop",play:"Play",pause:"Pause",lastPhoto:"Last photo",download:"Download",openFull:"Open full size",tempControls:"Controls",tempSub:"Applies only to this page's preview stream and photo captures.",facing:"Camera",back:"Back",front:"Front",external:"External",resolution:"Resolution",deviceDefault:"Device default",custom:"Custom…",fps:"Frame rate",quality:"JPEG quality",rotation:"Rotation",resetTemp:"Reset to device defaults",device:"Device",deviceSub:"Stored configuration and live status from the device APIs.",footerNote:"Controls on this page never change the stored device configuration.",connecting:"Connecting…",online:"Online",offline:"Offline",authNeeded:"Authentication required",badCreds:"Sign-in failed. Check the username and password.",streamStopped:"Preview stopped.",cameraUnavailable:"Camera unavailable",retry:"Retry",photoSaved:"Photo captured",photoFailed:"Photo failed",recSaved:"Recording saved",recUnsupported:"Recording is not supported in this browser.",defaultLabel:"default",state:"Camera state",storedFacing:"Stored camera",storedSize:"Stored size",storedFps:"Stored fps",storedQuality:"Stored quality",storedRotation:"Stored rotation",streams:"Active streams",sdk:"Android SDK",enabled:"Camera enabled",yes:"Yes",no:"No",noteTemp:"Preview and captures use the page controls. The stored values above stay unchanged.",extHint:"External cameras need the Android 8.0+ app.",theme:"Theme",themeAuto:"Auto",themeLight:"Light",themeDark:"Dark",fullscreen:"Full screen",exitFullscreen:"Exit full screen"},
-  zh:{logout:"退出登录",signin:"登录",signinSub:"此设备需要鉴权。请输入在 app 中设置的用户名和密码。",username:"用户名",password:"密码",signinBtn:"登录",preview:"预览",previewSub:"MJPEG 实时预览。本页的控制都是临时的：只对本次预览和拍摄生效，不会改设备保存的配置。",photo:"拍照",record:"录制",stop:"停止",play:"播放",pause:"暂停",lastPhoto:"最近照片",download:"下载",openFull:"查看原图",tempControls:"控制",tempSub:"仅应用于本页的预览流和拍照。",facing:"镜头",back:"后置",front:"前置",external:"外置",resolution:"分辨率",deviceDefault:"设备默认",custom:"自定义…",fps:"帧率",quality:"JPEG 质量",rotation:"旋转",resetTemp:"恢复设备默认",device:"设备",deviceSub:"来自设备 API 的保存配置与实时状态。",footerNote:"本页的控制不会改设备保存的配置。",connecting:"连接中…",online:"在线",offline:"离线",authNeeded:"需要登录",badCreds:"登录失败，请检查用户名和密码。",streamStopped:"预览已停止。",cameraUnavailable:"相机不可用",retry:"重试",photoSaved:"拍照完成",photoFailed:"拍照失败",recSaved:"录制已保存",recUnsupported:"此浏览器不支持录制。",defaultLabel:"默认",state:"相机状态",storedFacing:"保存镜头",storedSize:"保存分辨率",storedFps:"保存帧率",storedQuality:"保存质量",storedRotation:"保存旋转",streams:"活动流",sdk:"Android SDK",enabled:"相机启用",yes:"是",no:"否",noteTemp:"预览和拍摄使用本页控制，上面的保存值不会被改动。",extHint:"外置相机需要 Android 8.0+ 版 app。",theme:"主题",themeAuto:"自适应",themeLight:"亮色",themeDark:"暗色",fullscreen:"全屏",exitFullscreen:"退出全屏"}
+  en:{logout:"Sign out",signin:"Sign in",signinSub:"This device requires authentication. Enter the username and password set in the app.",username:"Username",password:"Password",signinBtn:"Sign in",preview:"Preview",previewSub:"Live MJPEG preview. Controls on this page are temporary: they apply to this preview and captures only, never to the stored device configuration.",photo:"Photo",record:"Record",stop:"Stop",play:"Play",pause:"Pause",lastPhoto:"Last photo",download:"Download",openFull:"Open full size",tempControls:"Controls",tempSub:"Applies only to this page's preview stream and photo captures.",facing:"Camera",back:"Back",front:"Front",external:"External",resolution:"Resolution",deviceDefault:"Device default",custom:"Custom…",fps:"Frame rate",quality:"JPEG quality",rotation:"Rotation",resetTemp:"Reset to device defaults",device:"Device",deviceSub:"Stored configuration and live status from the device APIs.",footerNote:"Controls on this page never change the stored device configuration.",connecting:"Connecting…",online:"Online",offline:"Offline",authNeeded:"Authentication required",badCreds:"Sign-in failed. Check the username and password.",streamStopped:"Preview stopped.",cameraUnavailable:"Camera unavailable",retry:"Retry",photoSaved:"Photo captured",photoFailed:"Photo failed",recSaved:"Recording saved",recUnsupported:"Recording is not supported in this browser.",defaultLabel:"default",state:"Camera state",storedFacing:"Stored camera",storedSize:"Stored size",storedFps:"Stored fps",storedQuality:"Stored quality",storedRotation:"Stored rotation",streams:"Active streams",sdk:"Android SDK",enabled:"Camera enabled",yes:"Yes",no:"No",noteTemp:"Preview and captures use the page controls. The stored values above stay unchanged.",extHint:"External cameras need the Android 8.0+ app.",theme:"Theme",themeAuto:"Auto",themeLight:"Light",themeDark:"Dark",fullscreen:"Full screen",exitFullscreen:"Exit full screen",deviceStatus:"Device status"},
+  zh:{logout:"退出登录",signin:"登录",signinSub:"此设备需要鉴权。请输入在 app 中设置的用户名和密码。",username:"用户名",password:"密码",signinBtn:"登录",preview:"预览",previewSub:"MJPEG 实时预览。本页的控制都是临时的：只对本次预览和拍摄生效，不会改设备保存的配置。",photo:"拍照",record:"录制",stop:"停止",play:"播放",pause:"暂停",lastPhoto:"最近照片",download:"下载",openFull:"查看原图",tempControls:"控制",tempSub:"仅应用于本页的预览流和拍照。",facing:"镜头",back:"后置",front:"前置",external:"外置",resolution:"分辨率",deviceDefault:"设备默认",custom:"自定义…",fps:"帧率",quality:"JPEG 质量",rotation:"旋转",resetTemp:"恢复设备默认",device:"设备",deviceSub:"来自设备 API 的保存配置与实时状态。",footerNote:"本页的控制不会改设备保存的配置。",connecting:"连接中…",online:"在线",offline:"离线",authNeeded:"需要登录",badCreds:"登录失败，请检查用户名和密码。",streamStopped:"预览已停止。",cameraUnavailable:"相机不可用",retry:"重试",photoSaved:"拍照完成",photoFailed:"拍照失败",recSaved:"录制已保存",recUnsupported:"此浏览器不支持录制。",defaultLabel:"默认",state:"相机状态",storedFacing:"保存镜头",storedSize:"保存分辨率",storedFps:"保存帧率",storedQuality:"保存质量",storedRotation:"保存旋转",streams:"活动流",sdk:"Android SDK",enabled:"相机启用",yes:"是",no:"否",noteTemp:"预览和拍摄使用本页控制，上面的保存值不会被改动。",extHint:"外置相机需要 Android 8.0+ 版 app。",theme:"主题",themeAuto:"自适应",themeLight:"亮色",themeDark:"暗色",fullscreen:"全屏",exitFullscreen:"退出全屏",deviceStatus:"设备状态"}
 };
 let lang = localStorage.getItem("ca_lang") || ((navigator.language||"en").toLowerCase().startsWith("zh") ? "zh" : "en");
 const t = k => (I18N[lang] && I18N[lang][k]) || I18N.en[k] || k;
@@ -384,6 +393,13 @@ function updateOutputs(){
   if (!temp.fps && deviceCfg) $("#fpsRange").value = deviceCfg.targetFps;
   if (!temp.quality && deviceCfg) $("#qualityRange").value = deviceCfg.jpegQuality;
 }
+$("#deviceToggleBtn").addEventListener("click", () => {
+  const card = $("#deviceCard");
+  const show = card.classList.contains("hidden");
+  card.classList.toggle("hidden", !show);
+  $("#deviceToggleBtn").setAttribute("aria-expanded", show ? "true" : "false");
+  if (show) pollStatus();
+});
 $("#resetBtn").addEventListener("click", () => {
   temp.facing = "back"; temp.width = ""; temp.height = ""; temp.fps = ""; temp.quality = ""; temp.rotation = "";
   $("#resSel").value = ""; $("#resCustom").classList.add("hidden");
