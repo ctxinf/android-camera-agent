@@ -1,0 +1,1 @@
+Lens segmented labels no longer wrap or truncate in longer locales: icons dropped from the segmented buttons, single-line 13sp (main) / 12sp (Legacy) labels.

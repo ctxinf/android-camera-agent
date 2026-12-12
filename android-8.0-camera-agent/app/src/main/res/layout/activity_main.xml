@@ -164,17 +164,13 @@
                         app:cornerRadius="14dp"
                         app:strokeColor="@color/ui_outline"
                         app:strokeWidth="1dp"
-                        app:icon="@drawable/ic_videocam"
-                        app:iconGravity="textStart"
-                        app:iconPadding="6dp"
-                        app:iconSize="18dp"
-                        app:iconTint="@color/ui_text"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:padding="0dp"
                         android:text="@string/facing_back"
                         android:textColor="@color/ui_text"
-                        android:textSize="14sp"
+                        android:singleLine="true"
+                        android:textSize="13sp"
                         android:textStyle="bold" />
 
                     <Button
@@ -187,17 +183,13 @@
                         app:cornerRadius="14dp"
                         app:strokeColor="@color/ui_outline"
                         app:strokeWidth="1dp"
-                        app:icon="@drawable/ic_person"
-                        app:iconGravity="textStart"
-                        app:iconPadding="6dp"
-                        app:iconSize="18dp"
-                        app:iconTint="@color/ui_text"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:padding="0dp"
                         android:text="@string/facing_front"
                         android:textColor="@color/ui_text"
-                        android:textSize="14sp"
+                        android:singleLine="true"
+                        android:textSize="13sp"
                         android:textStyle="bold" />
 
                     <Button
@@ -210,17 +202,13 @@
                         app:cornerRadius="14dp"
                         app:strokeColor="@color/ui_outline"
                         app:strokeWidth="1dp"
-                        app:icon="@drawable/ic_block"
-                        app:iconGravity="textStart"
-                        app:iconPadding="6dp"
-                        app:iconSize="18dp"
-                        app:iconTint="@color/ui_text"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:padding="0dp"
                         android:text="@string/ui_disable"
                         android:textColor="@color/ui_text"
-                        android:textSize="14sp"
+                        android:singleLine="true"
+                        android:textSize="13sp"
                         android:textStyle="bold" />
                     </LinearLayout>
                 </LinearLayout>
