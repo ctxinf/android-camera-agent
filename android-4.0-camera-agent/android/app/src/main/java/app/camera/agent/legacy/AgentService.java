@@ -72,7 +72,6 @@ public class AgentService extends Service {
         return h == null ? settings.httpPort() : h.getPort();
     }
 
-    @Override
     private String appVersion() {
         try {
             return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
@@ -81,6 +80,7 @@ public class AgentService extends Service {
         }
     }
 
+    @Override
     public void onCreate() {
         super.onCreate();
         settings = new Settings(this);
