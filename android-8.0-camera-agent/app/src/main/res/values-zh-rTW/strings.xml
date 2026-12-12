@@ -201,4 +201,7 @@
     <string name="pref_language">語言</string>
     <string name="language_follow_system">跟隨系統</string>
     <string name="ui_download_the_camera_agent_command_line_client_from_this_device">直接從這台裝置下載 camera-agent 命令列用戶端（Linux/macOS/Windows），在終端機或指令稿中控制相機。</string>
+    <string name="ui_background_service">"背景服務"</string>
+    <string name="ui_turn_on">"開啟"</string>
+    <string name="ui_turn_off">"關閉"</string>
 </resources>

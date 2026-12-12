@@ -201,4 +201,7 @@
     <string name="pref_language">언어</string>
     <string name="language_follow_system">시스템 설정 사용</string>
     <string name="ui_download_the_camera_agent_command_line_client_from_this_device">이 기기에서 camera-agent 명령줄 클라이언트(Linux/macOS/Windows)를 직접 다운로드해 터미널이나 스크립트에서 카메라를 제어하세요.</string>
+    <string name="ui_background_service">"백그라운드 서비스"</string>
+    <string name="ui_turn_on">"켜기"</string>
+    <string name="ui_turn_off">"끄기"</string>
 </resources>

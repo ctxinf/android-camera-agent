@@ -11,7 +11,6 @@ import android.widget.Button;
 import android.widget.CompoundButton;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.ToggleButton;
 
 import app.camera.agent.legacy.camera.CameraManager;
 import app.camera.agent.legacy.util.NetworkUtil;
@@ -36,9 +35,9 @@ public class StandbyActivity extends Activity {
     private final Handler handler = new Handler();
     private Settings settings;
     private TextView infoView;
-    private TextView statusText;
-    private View statusLed;
-    private ToggleButton serviceToggle;
+    private View cameraLed;
+    private Button serviceOnButton;
+    private Button serviceOffButton;
     private Button frontButton;
     private Button backButton;
     private Button disabledButton;
@@ -59,20 +58,21 @@ public class StandbyActivity extends Activity {
         settings = new Settings(this);
         infoView = (TextView) findViewById(R.id.info);
         infoView.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
-        statusText = (TextView) findViewById(R.id.status_text);
-        statusLed = findViewById(R.id.status_led);
-        serviceToggle = (ToggleButton) findViewById(R.id.camera_service_toggle);
+        cameraLed = findViewById(R.id.camera_led);
+        serviceOnButton = (Button) findViewById(R.id.service_on);
+        serviceOffButton = (Button) findViewById(R.id.service_off);
         frontButton = (Button) findViewById(R.id.facing_front);
         backButton = (Button) findViewById(R.id.facing_back);
         disabledButton = (Button) findViewById(R.id.facing_disabled);
-        serviceToggle.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
-            @Override public void onCheckedChanged(CompoundButton b, boolean enabled) {
-                if (binding) return;
-                settings.setBackgroundEnabled(enabled);
+        View.OnClickListener serviceListener = new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                settings.setBackgroundEnabled(v == serviceOnButton);
                 ((CameraAgentApp) getApplication()).refreshBackgroundPolicy();
                 applySettings();
             }
-        });
+        };
+        serviceOnButton.setOnClickListener(serviceListener);
+        serviceOffButton.setOnClickListener(serviceListener);
         LinearLayout switches = new LinearLayout(this);
         String[] protocols = { "HTTP", "MCP", "MQTT" };
         final String[] keys = { Settings.KEY_HTTP_ENABLED, Settings.KEY_MCP_ENABLED, Settings.KEY_MQTT_ENABLED };
@@ -142,26 +142,25 @@ public class StandbyActivity extends Activity {
 
     private void refresh() {
         binding = true;
-        serviceToggle.setChecked(settings.backgroundEnabled());
+        serviceOnButton.setSelected(settings.backgroundEnabled());
+        serviceOffButton.setSelected(!settings.backgroundEnabled());
         String[] keys = { Settings.KEY_HTTP_ENABLED, Settings.KEY_MCP_ENABLED, Settings.KEY_MQTT_ENABLED };
         for (int i = 0; i < keys.length; i++) {
             android.widget.CheckBox box = (android.widget.CheckBox) findViewById(R.id.service_bar).findViewWithTag(keys[i]);
             box.setChecked(settings.raw().getBoolean(keys[i], i == 0));
         }
         binding = false;
-        statusLed.setBackgroundResource(settings.backgroundEnabled()
-                ? R.drawable.led_green : R.drawable.led_grey);
         boolean front = settings.cameraFacing() == 1;
         frontButton.setSelected(settings.cameraEnabled() && front);
         backButton.setSelected(settings.cameraEnabled() && !front);
         disabledButton.setSelected(!settings.cameraEnabled());
+        // 禁用 segment is red: red text/icon normally, red fill + white when selected.
+        disabledButton.setTextColor(settings.cameraEnabled()
+                ? getResources().getColor(R.color.ui_error) : 0xffffffff);
         disabledButton.setCompoundDrawablesWithIntrinsicBounds(
                 new BanDrawable(getResources().getDisplayMetrics().density,
-                        settings.cameraEnabled() ? 0xffe0e0e0 : 0xff111318), null, null, null);
+                        settings.cameraEnabled() ? getResources().getColor(R.color.ui_error) : 0xffffffff), null, null, null);
         frontButton.setAlpha(CameraManager.hasFacing(1) && !settings.frontCameraDisabled() ? 1f : 0.4f);
-        statusText.setText(settings.backgroundEnabled() ? getString(R.string.ui_background_service_enable) : getString(R.string.ui_background_service_close));
-        statusText.setTextColor(getResources().getColor(settings.backgroundEnabled()
-                ? R.color.ui_success : R.color.ui_text_secondary));
         AgentService svc = AgentService.get();
         boolean running = svc != null && svc.isHttpRunning();
         setStatusIndicator(R.id.http_status, serviceLine("HTTP", settings.httpEnabled(), running && settings.httpEnabled()));
@@ -172,11 +171,15 @@ public class StandbyActivity extends Activity {
                 (svc != null && svc.isMqttConnected() ? "🟢" : settings.mqttEnabled() ? "🟠" : "⚪")
                 + " MQTT · " + (!settings.mqttEnabled() ? getString(R.string.ui_deactivated) : svc != null && svc.isMqttConnected() ? getString(R.string.ui_connected) : getString(R.string.ui_not_connected)));
         CameraManager.State state = svc == null ? CameraManager.State.CLOSED : svc.getCameraManager().getState();
-        setStatusIndicator(R.id.camera_status, (state == CameraManager.State.OPEN ? "🟢" : state == CameraManager.State.OPENING ? "🟠" : "⚪")
-                + getString(R.string.ui_camera_2) + (!settings.cameraEnabled() ? getString(R.string.ui_disabled) : front ? getString(R.string.ui_prefix) : getString(R.string.ui_rear)));
-        ((TextView) findViewById(R.id.camera_status)).setTextColor(settings.cameraEnabled() ? getResources().getColor(R.color.ui_text) : 0xffe6a5a5);
-        ((TextView) findViewById(R.id.cameraRuntime)).setText(state == CameraManager.State.OPEN ? "Active"
+        cameraLed.setBackgroundResource(!settings.cameraEnabled() ? R.drawable.led_grey
+                : state == CameraManager.State.OPEN ? R.drawable.led_green
+                : state == CameraManager.State.OPENING ? R.drawable.led_amber : R.drawable.led_grey);
+        TextView runtime = (TextView) findViewById(R.id.cameraRuntime);
+        runtime.setText(!settings.cameraEnabled() ? getString(R.string.ui_disabled)
+                : state == CameraManager.State.OPEN ? "Active"
                 : state == CameraManager.State.OPENING ? "Opening" : "Standby");
+        runtime.setTextColor(getResources().getColor(!settings.cameraEnabled() ? R.color.ui_error
+                : state == CameraManager.State.OPEN ? R.color.ui_success : R.color.ui_text_secondary));
         Button rotation = (Button) findViewById(R.id.rotation);
         rotation.setSelected(settings.rotationOffset() != 0);
         rotation.setText(settings.rotationOffset() + "°");

@@ -1,0 +1,1 @@
+Home screen reorganized in both apps: the camera block (status, rotation button, back/front/disable segmented with disable in red) now comes first, before the HTTP/MCP/MQTT services; the background service is its own block at the bottom with an on/off segmented control.

@@ -143,4 +143,7 @@
     <string name="ui_cli_download_description">Téléchargez le client en ligne de commande camera-agent (Linux/macOS/Windows) directement depuis cet appareil et contrôlez la caméra depuis un terminal ou un script.</string>
     <string name="ui_web_panel">Panneau web</string>
     <string name="ui_web_panel_description">"Aperçu dans le navigateur avec contrôles temporaires de la caméra (orientation, résolution, fps, qualité, rotation). La page s'ouvre sans connexion ; elle interroge l'API d'état et se connecte en Basic Auth si l'appareil l'exige."</string>
+    <string name="ui_background_service">"Service en arrière-plan"</string>
+    <string name="ui_turn_on">"Activer"</string>
+    <string name="ui_turn_off">"Désactiver"</string>
 </resources>

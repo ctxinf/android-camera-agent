@@ -143,4 +143,7 @@
     <string name="ui_cli_download_description">直接从这台设备下载 camera-agent 命令行客户端（Linux/macOS/Windows），在终端或脚本里控制相机。</string>
     <string name="ui_web_panel">Web 面板</string>
     <string name="ui_web_panel_description">浏览器预览与临时相机控制（镜头、分辨率、帧率、质量、旋转）。页面本身无需登录即可打开；它会探测状态 API，设备需要鉴权时用 Basic Auth 登录。</string>
+    <string name="ui_background_service">"后台服务"</string>
+    <string name="ui_turn_on">"开启"</string>
+    <string name="ui_turn_off">"关闭"</string>
 </resources>

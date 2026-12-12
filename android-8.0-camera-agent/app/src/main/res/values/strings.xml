@@ -201,4 +201,7 @@
     <string name="pref_language">Language</string>
     <string name="language_follow_system">Follow system</string>
     <string name="ui_download_the_camera_agent_command_line_client_from_this_device">Download the camera-agent command-line client (Linux, macOS or Windows) directly from this device, then control the camera from a terminal or script.</string>
+    <string name="ui_background_service">"Background service"</string>
+    <string name="ui_turn_on">"On"</string>
+    <string name="ui_turn_off">"Off"</string>
 </resources>

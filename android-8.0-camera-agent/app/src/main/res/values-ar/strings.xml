@@ -201,4 +201,7 @@
     <string name="pref_language">اللغة</string>
     <string name="language_follow_system">اتباع النظام</string>
     <string name="ui_download_the_camera_agent_command_line_client_from_this_device">نزّل عميل سطر الأوامر camera-agent (Linux/macOS/Windows) مباشرة من هذا الجهاز وتحكم في الكاميرا من الطرفية أو عبر نص برمجي.</string>
+    <string name="ui_background_service">"خدمة الخلفية"</string>
+    <string name="ui_turn_on">"تشغيل"</string>
+    <string name="ui_turn_off">"إيقاف"</string>
 </resources>

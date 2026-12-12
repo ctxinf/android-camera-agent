@@ -143,4 +143,7 @@
     <string name="ui_cli_download_description">このデバイスから camera-agent コマンドラインクライアント（Linux/macOS/Windows）を直接ダウンロードし、ターミナルやスクリプトからカメラを操作できます。</string>
     <string name="ui_web_panel">Web パネル</string>
     <string name="ui_web_panel_description">一時的なカメラ操作（向き、解像度、fps、画質、回転）付きのブラウザプレビュー。ページ自体はサインインなしで開き、ステータス API を確認して、デバイスが必要な場合は Basic Auth でサインインします。</string>
+    <string name="ui_background_service">"バックグラウンドサービス"</string>
+    <string name="ui_turn_on">"オン"</string>
+    <string name="ui_turn_off">"オフ"</string>
 </resources>

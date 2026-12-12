@@ -143,4 +143,7 @@
     <string name="ui_cli_download_description">Laden Sie den camera-agent Kommandozeilen-Client (Linux/macOS/Windows) direkt von diesem Gerät herunter und steuern Sie die Kamera per Terminal oder Skript.</string>
     <string name="ui_web_panel">Web-Panel</string>
     <string name="ui_web_panel_description">Browser-Vorschau mit temporären Kamerasteuerungen (Ausrichtung, Auflösung, fps, Qualität, Rotation). Die Seite öffnet sich ohne Anmeldung; sie prüft die Status-API und meldet sich mit Basic Auth an, wenn das Gerät es verlangt.</string>
+    <string name="ui_background_service">"Hintergrunddienst"</string>
+    <string name="ui_turn_on">"Ein"</string>
+    <string name="ui_turn_off">"Aus"</string>
 </resources>

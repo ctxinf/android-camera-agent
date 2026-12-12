@@ -143,4 +143,7 @@
     <string name="ui_cli_download_description">ดาวน์โหลดไคลเอนต์บรรทัดคำสั่ง camera-agent (Linux/macOS/Windows) จากอุปกรณ์นี้โดยตรง และควบคุมกล้องจากเทอร์มินัลหรือสคริปต์</string>
     <string name="ui_web_panel">แผงเว็บ</string>
     <string name="ui_web_panel_description">ตัวอย่างในเบราว์เซอร์พร้อมการควบคุมกล้องชั่วคราว (ทิศทาง ความละเอียด fps คุณภาพ การหมุน) หน้าเปิดได้โดยไม่ต้องลงชื่อเข้าใช้ จะตรวจสอบ API สถานะและลงชื่อเข้าใช้ด้วย Basic Auth เมื่ออุปกรณ์ต้องการ</string>
+    <string name="ui_background_service">"บริการพื้นหลัง"</string>
+    <string name="ui_turn_on">"เปิด"</string>
+    <string name="ui_turn_off">"ปิด"</string>
 </resources>

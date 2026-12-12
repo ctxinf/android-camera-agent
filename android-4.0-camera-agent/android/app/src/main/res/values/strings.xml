@@ -143,4 +143,7 @@
     <string name="ui_cli_download_description">Download the camera-agent command-line client (Linux, macOS or Windows) directly from this device, then control the camera from a terminal or script.</string>
     <string name="ui_web_panel">Web panel</string>
     <string name="ui_web_panel_description">Browser preview with temporary camera controls (facing, resolution, fps, quality, rotation). The page itself loads without sign-in; it probes the status API and signs in with Basic Auth when the device requires it.</string>
+    <string name="ui_background_service">"Background service"</string>
+    <string name="ui_turn_on">"On"</string>
+    <string name="ui_turn_off">"Off"</string>
 </resources>

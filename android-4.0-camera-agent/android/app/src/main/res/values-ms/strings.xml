@@ -143,4 +143,7 @@
     <string name="ui_cli_download_description">Muat turun klien baris perintah camera-agent (Linux/macOS/Windows) terus dari peranti ini dan kawal kamera dari terminal atau skrip.</string>
     <string name="ui_web_panel">Panel web</string>
     <string name="ui_web_panel_description">Pratonton pelayar dengan kawalan kamera sementara (arah, resolusi, fps, kualiti, putaran). Halaman dibuka tanpa log masuk; ia menyemak API status dan log masuk dengan Basic Auth apabila peranti memerlukannya.</string>
+    <string name="ui_background_service">"Perkhidmatan latar belakang"</string>
+    <string name="ui_turn_on">"Hidup"</string>
+    <string name="ui_turn_off">"Mati"</string>
 </resources>

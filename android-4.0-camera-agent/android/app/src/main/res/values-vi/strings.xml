@@ -143,4 +143,7 @@
     <string name="ui_cli_download_description">Tải ứng dụng dòng lệnh camera-agent (Linux/macOS/Windows) trực tiếp từ thiết bị này và điều khiển máy ảnh từ terminal hoặc script.</string>
     <string name="ui_web_panel">Bảng điều khiển web</string>
     <string name="ui_web_panel_description">Xem trước trên trình duyệt với điều khiển camera tạm thời (hướng, độ phân giải, fps, chất lượng, xoay). Trang tự mở mà không cần đăng nhập; nó kiểm tra API trạng thái và đăng nhập bằng Basic Auth khi thiết bị yêu cầu.</string>
+    <string name="ui_background_service">"Dịch vụ nền"</string>
+    <string name="ui_turn_on">"Bật"</string>
+    <string name="ui_turn_off">"Tắt"</string>
 </resources>

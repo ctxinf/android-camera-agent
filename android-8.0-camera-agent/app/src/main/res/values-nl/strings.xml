@@ -201,4 +201,7 @@
     <string name="pref_language">Taal</string>
     <string name="language_follow_system">Systeem volgen</string>
     <string name="ui_download_the_camera_agent_command_line_client_from_this_device">Download de camera-agent opdrachtregelclient (Linux/macOS/Windows) rechtstreeks vanaf dit apparaat en bedien de camera vanuit een terminal of script.</string>
+    <string name="ui_background_service">"Achtergrondservice"</string>
+    <string name="ui_turn_on">"Aan"</string>
+    <string name="ui_turn_off">"Uit"</string>
 </resources>

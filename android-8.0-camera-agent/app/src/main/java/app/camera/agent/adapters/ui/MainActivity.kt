@@ -17,9 +17,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
-import android.widget.FrameLayout
 import android.widget.ImageButton
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -99,10 +97,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvEndpointSummary: TextView
 
     // Background Service Card (At Bottom)
-    private lateinit var badgeStatusContainer: FrameLayout
-    private lateinit var ivStatusBadgeIcon: ImageView
     private lateinit var tvMainServiceTitle: TextView
-    private lateinit var switchMainService: MaterialSwitch
+    private lateinit var btnServiceOn: Button
+    private lateinit var btnServiceOff: Button
 
     // Footer
     private lateinit var tvDeviceStatus: TextView
@@ -182,10 +179,9 @@ class MainActivity : AppCompatActivity() {
         tvEndpointSummary = findViewById(R.id.tvEndpointSummary)
 
         // Bottom Background Service Card
-        badgeStatusContainer = findViewById(R.id.badgeStatusContainer)
-        ivStatusBadgeIcon = findViewById(R.id.ivStatusBadgeIcon)
         tvMainServiceTitle = findViewById(R.id.tvMainServiceTitle)
-        switchMainService = findViewById(R.id.switchMainService)
+        btnServiceOn = findViewById(R.id.btnServiceOn)
+        btnServiceOff = findViewById(R.id.btnServiceOff)
 
         // Footer
         tvDeviceStatus = findViewById(R.id.tvDeviceStatus)
@@ -232,16 +228,9 @@ class MainActivity : AppCompatActivity() {
         val appGraph = (application as CameraAgentApp).appGraph
         val repo = appGraph.settingsRepository
 
-        // Main Background Service Switch
-        switchMainService.setOnCheckedChangeListener { _, isChecked ->
-            if (isBinding) return@setOnCheckedChangeListener
-            wakeScreen()
-            lifecycleScope.launch {
-                repo.setBackgroundEnabled(isChecked)
-                (application as CameraAgentApp).refreshBackgroundPolicy()
-                refreshUi()
-            }
-        }
+        // Main Background Service segmented [开启|关闭]
+        btnServiceOn.setOnClickListener { setBackgroundEnabled(true) }
+        btnServiceOff.setOnClickListener { setBackgroundEnabled(false) }
 
         // HTTP Switch
         switchHttp.setOnCheckedChangeListener { _, enabled ->
@@ -521,6 +510,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun setBackgroundEnabled(enabled: Boolean) {
+        wakeScreen()
+        val appGraph = (application as CameraAgentApp).appGraph
+        lifecycleScope.launch {
+            appGraph.settingsRepository.setBackgroundEnabled(enabled)
+            (application as CameraAgentApp).refreshBackgroundPolicy()
+            refreshUi()
+        }
+    }
+
     private fun setFacing(facing: LensFacing) {
         lifecycleScope.launch {
             val appGraph = (application as CameraAgentApp).appGraph
@@ -681,6 +680,21 @@ class MainActivity : AppCompatActivity() {
         updateSegmentedButton(btnFacingBack, isBack)
         updateSegmentedButton(btnFacingFront, isFront)
         updateSegmentedButton(btnFacingDisabled, isDisabled)
+        // 禁用 segment is red: red text/icon normally, red fill when selected.
+        if (isDisabled) {
+            btnFacingDisabled.backgroundTintList = ColorStateList.valueOf(getColor(R.color.ui_error))
+            btnFacingDisabled.setTextColor(getColor(R.color.control_selected_text))
+            if (btnFacingDisabled is MaterialButton) {
+                (btnFacingDisabled as MaterialButton).iconTint =
+                    ColorStateList.valueOf(getColor(R.color.control_selected_text))
+            }
+        } else {
+            btnFacingDisabled.setTextColor(getColor(R.color.ui_error))
+            if (btnFacingDisabled is MaterialButton) {
+                (btnFacingDisabled as MaterialButton).iconTint =
+                    ColorStateList.valueOf(getColor(R.color.ui_error))
+            }
+        }
 
         val hasFront = appGraph.capabilities.any { it.facing == LensFacing.FRONT }
         btnFacingFront.alpha = if (hasFront && !repo.frontCameraDisabled) 1f else 0.4f
@@ -702,19 +716,9 @@ class MainActivity : AppCompatActivity() {
             tvAuthBadge.visibility = View.GONE
         }
 
-        // 4. Background Service Card (At Bottom)
-        switchMainService.isChecked = repo.backgroundEnabled
-        if (repo.backgroundEnabled) {
-            badgeStatusContainer.backgroundTintList = ColorStateList.valueOf(getColor(R.color.badge_running_bg))
-            ivStatusBadgeIcon.setImageResource(R.drawable.ic_check)
-            ivStatusBadgeIcon.imageTintList = ColorStateList.valueOf(getColor(R.color.badge_running_icon))
-            tvMainServiceTitle.text = getString(R.string.ui_background_service_is_enabled)
-        } else {
-            badgeStatusContainer.backgroundTintList = ColorStateList.valueOf(getColor(R.color.badge_stopped_bg))
-            ivStatusBadgeIcon.setImageResource(R.drawable.ic_power_settings_new)
-            ivStatusBadgeIcon.imageTintList = ColorStateList.valueOf(getColor(R.color.badge_stopped_icon))
-            tvMainServiceTitle.text = getString(R.string.ui_background_service_stopped)
-        }
+        // 4. Background Service Card (At Bottom): 后台服务 [开启|关闭]
+        updateSegmentedButton(btnServiceOn, repo.backgroundEnabled)
+        updateSegmentedButton(btnServiceOff, !repo.backgroundEnabled)
 
         val activeStreams = (state as? CameraState.Active)?.activeStreams ?: 0
         val serviceStatus = if (repo.backgroundEnabled) getString(R.string.ui_backstage_on) else getString(R.string.ui_backend_close)

@@ -69,10 +69,192 @@
                     android:contentDescription="@string/settings_title" />
             </LinearLayout>
 
-            <!-- Card 1: 服务 (Services) -->
+            <!-- Card 1: 摄像头 (Camera) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:background="@drawable/surface_card"
+                android:orientation="vertical">
+
+                <!-- Header -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:layout_marginBottom="14dp">
+
+                    <ImageView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:src="@drawable/ic_camera"
+                        app:tint="@color/ui_text" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:text="@string/cat_camera"
+                        android:textColor="@color/ui_text"
+                        android:textSize="17sp"
+                        android:textStyle="bold" />
+
+                    <View
+                        android:layout_width="0dp"
+                        android:layout_height="1dp"
+                        android:layout_weight="1" />
+
+                    <View
+                        android:id="@+id/cameraHardwareLed"
+                        android:layout_width="8dp"
+                        android:layout_height="8dp"
+                        android:background="@drawable/led_green" />
+
+                    <TextView
+                        android:id="@+id/tvCameraHardwareStatus"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:text="@string/ui_standby"
+                        android:textColor="@color/ui_success"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <!-- Rotation (left) + lens selection segmented (right) -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnRotation"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        app:backgroundTint="@color/ui_field"
+                        app:cornerRadius="14dp"
+                        app:strokeColor="@color/ui_outline"
+                        app:strokeWidth="1dp"
+                        app:icon="@drawable/ic_rotate"
+                        app:iconGravity="textStart"
+                        app:iconPadding="6dp"
+                        app:iconSize="18dp"
+                        app:iconTint="@color/ui_text"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:text="@string/ui_rotate_0"
+                        android:textColor="@color/ui_text"
+                        android:textSize="13sp" />
+
+                    <LinearLayout
+                        android:id="@+id/facingSegmentedContainer"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginStart="10dp"
+                        android:layout_weight="1"
+                        android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnFacingBack"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        app:backgroundTint="@color/control_normal_bg"
+                        app:cornerRadius="14dp"
+                        app:strokeColor="@color/ui_outline"
+                        app:strokeWidth="1dp"
+                        app:icon="@drawable/ic_videocam"
+                        app:iconGravity="textStart"
+                        app:iconPadding="6dp"
+                        app:iconSize="18dp"
+                        app:iconTint="@color/ui_text"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:padding="0dp"
+                        android:text="@string/facing_back"
+                        android:textColor="@color/ui_text"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/btnFacingFront"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:layout_marginStart="8dp"
+                        app:backgroundTint="@color/control_normal_bg"
+                        app:cornerRadius="14dp"
+                        app:strokeColor="@color/ui_outline"
+                        app:strokeWidth="1dp"
+                        app:icon="@drawable/ic_person"
+                        app:iconGravity="textStart"
+                        app:iconPadding="6dp"
+                        app:iconSize="18dp"
+                        app:iconTint="@color/ui_text"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:padding="0dp"
+                        android:text="@string/facing_front"
+                        android:textColor="@color/ui_text"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/btnFacingDisabled"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:layout_marginStart="8dp"
+                        app:backgroundTint="@color/control_normal_bg"
+                        app:cornerRadius="14dp"
+                        app:strokeColor="@color/ui_outline"
+                        app:strokeWidth="1dp"
+                        app:icon="@drawable/ic_block"
+                        app:iconGravity="textStart"
+                        app:iconPadding="6dp"
+                        app:iconSize="18dp"
+                        app:iconTint="@color/ui_text"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:padding="0dp"
+                        android:text="@string/ui_disable"
+                        android:textColor="@color/ui_text"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Local preview -->
+                <Button
+                    android:id="@+id/btnLocalPreview"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:layout_marginTop="10dp"
+                    app:backgroundTint="@color/ui_field"
+                    app:cornerRadius="14dp"
+                    app:strokeColor="@color/ui_outline"
+                    app:strokeWidth="1dp"
+                    app:icon="@drawable/ic_play_arrow"
+                    app:iconGravity="textStart"
+                    app:iconPadding="6dp"
+                    app:iconSize="18dp"
+                    app:iconTint="@color/ui_text"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:text="@string/ui_local_preview"
+                    android:textColor="@color/ui_text"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Card 2: 服务 (Services) -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
                 android:background="@drawable/surface_card"
                 android:orientation="vertical">
 
@@ -284,189 +466,6 @@
                         android:id="@+id/switchMqtt"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <!-- Card 2: 摄像头 (Camera) -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:background="@drawable/surface_card"
-                android:orientation="vertical">
-
-                <!-- Header -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:layout_marginBottom="14dp">
-
-                    <ImageView
-                        android:layout_width="22dp"
-                        android:layout_height="22dp"
-                        android:src="@drawable/ic_camera"
-                        app:tint="@color/ui_text" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:text="@string/cat_camera"
-                        android:textColor="@color/ui_text"
-                        android:textSize="17sp"
-                        android:textStyle="bold" />
-
-                    <View
-                        android:layout_width="0dp"
-                        android:layout_height="1dp"
-                        android:layout_weight="1" />
-
-                    <View
-                        android:id="@+id/cameraHardwareLed"
-                        android:layout_width="8dp"
-                        android:layout_height="8dp"
-                        android:background="@drawable/led_green" />
-
-                    <TextView
-                        android:id="@+id/tvCameraHardwareStatus"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:text="@string/ui_standby"
-                        android:textColor="@color/ui_success"
-                        android:textSize="13sp" />
-                </LinearLayout>
-
-                <!-- Camera Lens Selection Buttons -->
-                <LinearLayout
-                    android:id="@+id/facingSegmentedContainer"
-                    android:layout_width="match_parent"
-                    android:layout_height="46dp"
-                    android:orientation="horizontal">
-
-                    <Button
-                        android:id="@+id/btnFacingBack"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="1"
-                        app:backgroundTint="@color/control_normal_bg"
-                        app:cornerRadius="14dp"
-                        app:strokeColor="@color/ui_outline"
-                        app:strokeWidth="1dp"
-                        app:icon="@drawable/ic_videocam"
-                        app:iconGravity="textStart"
-                        app:iconPadding="6dp"
-                        app:iconSize="18dp"
-                        app:iconTint="@color/ui_text"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:padding="0dp"
-                        android:text="@string/facing_back"
-                        android:textColor="@color/ui_text"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
-
-                    <Button
-                        android:id="@+id/btnFacingFront"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="1"
-                        android:layout_marginStart="8dp"
-                        app:backgroundTint="@color/control_normal_bg"
-                        app:cornerRadius="14dp"
-                        app:strokeColor="@color/ui_outline"
-                        app:strokeWidth="1dp"
-                        app:icon="@drawable/ic_person"
-                        app:iconGravity="textStart"
-                        app:iconPadding="6dp"
-                        app:iconSize="18dp"
-                        app:iconTint="@color/ui_text"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:padding="0dp"
-                        android:text="@string/facing_front"
-                        android:textColor="@color/ui_text"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
-
-                    <Button
-                        android:id="@+id/btnFacingDisabled"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="1"
-                        android:layout_marginStart="8dp"
-                        app:backgroundTint="@color/control_normal_bg"
-                        app:cornerRadius="14dp"
-                        app:strokeColor="@color/ui_outline"
-                        app:strokeWidth="1dp"
-                        app:icon="@drawable/ic_block"
-                        app:iconGravity="textStart"
-                        app:iconPadding="6dp"
-                        app:iconSize="18dp"
-                        app:iconTint="@color/ui_text"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:padding="0dp"
-                        android:text="@string/ui_disable"
-                        android:textColor="@color/ui_text"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <!-- Sub-actions: Rotation & Local Preview -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="46dp"
-                    android:layout_marginTop="10dp"
-                    android:orientation="horizontal">
-
-                    <Button
-                        android:id="@+id/btnRotation"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="1"
-                        app:backgroundTint="@color/ui_field"
-                        app:cornerRadius="14dp"
-                        app:strokeColor="@color/ui_outline"
-                        app:strokeWidth="1dp"
-                        app:icon="@drawable/ic_rotate"
-                        app:iconGravity="textStart"
-                        app:iconPadding="6dp"
-                        app:iconSize="18dp"
-                        app:iconTint="@color/ui_text"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:paddingStart="14dp"
-                        android:paddingEnd="10dp"
-                        android:text="@string/ui_rotate_0"
-                        android:textColor="@color/ui_text"
-                        android:textSize="13sp" />
-
-                    <Button
-                        android:id="@+id/btnLocalPreview"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="1"
-                        android:layout_marginStart="10dp"
-                        app:backgroundTint="@color/ui_field"
-                        app:cornerRadius="14dp"
-                        app:strokeColor="@color/ui_outline"
-                        app:strokeWidth="1dp"
-                        app:icon="@drawable/ic_play_arrow"
-                        app:iconGravity="textStart"
-                        app:iconPadding="6dp"
-                        app:iconSize="18dp"
-                        app:iconTint="@color/ui_text"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:paddingStart="14dp"
-                        android:paddingEnd="14dp"
-                        android:text="@string/ui_local_preview"
-                        android:textColor="@color/ui_text"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -698,7 +697,7 @@
                     android:focusableInTouchMode="false" />
             </LinearLayout>
 
-            <!-- Card 4: 后台服务 (Background Service Card) - Moved to bottom! -->
+            <!-- Card 4: 后台服务 (Background Service) -->
             <LinearLayout
                 android:id="@+id/cardMainStatus"
                 android:layout_width="match_parent"
@@ -708,37 +707,54 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
-                <FrameLayout
-                    android:id="@+id/badgeStatusContainer"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:background="@drawable/status_circle_bg">
-
-                    <ImageView
-                        android:id="@+id/ivStatusBadgeIcon"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
-                        android:layout_gravity="center"
-                        android:src="@drawable/ic_check"
-                        app:tint="@color/badge_running_icon" />
-                </FrameLayout>
-
                 <TextView
                     android:id="@+id/tvMainServiceTitle"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="16dp"
-                    android:layout_marginEnd="8dp"
                     android:layout_weight="1"
-                    android:text="@string/ui_background_service_is_enabled"
+                    android:text="@string/ui_background_service"
                     android:textColor="@color/ui_text"
                     android:textSize="17sp"
                     android:textStyle="bold" />
 
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/switchMainService"
+                <LinearLayout
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" />
+                    android:layout_height="46dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnServiceOn"
+                        android:layout_width="72dp"
+                        android:layout_height="match_parent"
+                        app:backgroundTint="@color/control_normal_bg"
+                        app:cornerRadius="14dp"
+                        app:strokeColor="@color/ui_outline"
+                        app:strokeWidth="1dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:padding="0dp"
+                        android:text="@string/ui_turn_on"
+                        android:textColor="@color/ui_text"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/btnServiceOff"
+                        android:layout_width="72dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginStart="8dp"
+                        app:backgroundTint="@color/control_normal_bg"
+                        app:cornerRadius="14dp"
+                        app:strokeColor="@color/ui_outline"
+                        app:strokeWidth="1dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:padding="0dp"
+                        android:text="@string/ui_turn_off"
+                        android:textColor="@color/ui_text"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
             </LinearLayout>
 
             <!-- Device Telemetry Status Footer -->
