@@ -1,0 +1,1 @@
+Legacy: drop the ban icon from the disable segment so its label fits on one line; red text/fill carries the meaning.

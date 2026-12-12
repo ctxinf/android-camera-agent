@@ -157,9 +157,6 @@ public class StandbyActivity extends Activity {
         // 禁用 segment is red: red text/icon normally, red fill + white when selected.
         disabledButton.setTextColor(settings.cameraEnabled()
                 ? getResources().getColor(R.color.ui_error) : 0xffffffff);
-        disabledButton.setCompoundDrawablesWithIntrinsicBounds(
-                new BanDrawable(getResources().getDisplayMetrics().density,
-                        settings.cameraEnabled() ? getResources().getColor(R.color.ui_error) : 0xffffffff), null, null, null);
         frontButton.setAlpha(CameraManager.hasFacing(1) && !settings.frontCameraDisabled() ? 1f : 0.4f);
         AgentService svc = AgentService.get();
         boolean running = svc != null && svc.isHttpRunning();
