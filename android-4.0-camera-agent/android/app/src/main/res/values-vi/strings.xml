@@ -91,7 +91,7 @@
     <string name="ui_http_binding_ip">"IP ràng buộc HTTP"</string>
     <string name="ui_tools">"Công cụ"</string>
     <string name="ui_screen_preview">"Xem trước màn hình"</string>
-    <string name="ui_rotate">"xoay "</string>
+    <string name="ui_rotate">"Xoay "</string>
     <string name="ui_force_quit">"buộc thoát khỏi chương trình"</string>
     <string name="ui_stops_all_connections_and_cameras_exits_the_process_and_disables_">"Dừng tất cả các kết nối và camera, thoát khỏi quy trình và tắt tính năng tự động khởi chạy cho đến khi bạn mở lại ứng dụng theo cách thủ công."</string>
     <string name="ui_exit">"Thoát"</string>

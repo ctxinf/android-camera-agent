@@ -1,0 +1,1 @@
+Legacy rotate label capitalized like the main app (Rotate 0°).

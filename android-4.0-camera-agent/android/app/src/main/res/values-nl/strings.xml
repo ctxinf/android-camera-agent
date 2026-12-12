@@ -91,7 +91,7 @@
     <string name="ui_http_binding_ip">"HTTP-bindend IP-adres"</string>
     <string name="ui_tools">"Gereedschap"</string>
     <string name="ui_screen_preview">"Schermvoorbeeld"</string>
-    <string name="ui_rotate">"roteren "</string>
+    <string name="ui_rotate">"Roteren "</string>
     <string name="ui_force_quit">"geforceerd stopprogramma"</string>
     <string name="ui_stops_all_connections_and_cameras_exits_the_process_and_disables_">"Stopt alle verbindingen en camera\'s, sluit het proces af en schakelt automatisch starten uit totdat u de app handmatig opnieuw opent."</string>
     <string name="ui_exit">"Afsluiten"</string>

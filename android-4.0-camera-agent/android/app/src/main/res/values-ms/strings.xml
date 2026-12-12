@@ -91,7 +91,7 @@
     <string name="ui_http_binding_ip">"IP mengikat HTTP"</string>
     <string name="ui_tools">"Alatan"</string>
     <string name="ui_screen_preview">"Pratonton skrin"</string>
-    <string name="ui_rotate">"berputar "</string>
+    <string name="ui_rotate">"Berputar "</string>
     <string name="ui_force_quit">"paksa berhenti program"</string>
     <string name="ui_stops_all_connections_and_cameras_exits_the_process_and_disables_">"Menghentikan semua sambungan dan kamera, keluar dari proses dan melumpuhkan pelancaran automatik sehingga anda membuka semula apl secara manual."</string>
     <string name="ui_exit">"Keluar"</string>

@@ -91,7 +91,7 @@
     <string name="ui_http_binding_ip">"IP de enlace HTTP"</string>
     <string name="ui_tools">"Herramientas"</string>
     <string name="ui_screen_preview">"Vista previa de pantalla"</string>
-    <string name="ui_rotate">"rotar "</string>
+    <string name="ui_rotate">"Rotar "</string>
     <string name="ui_force_quit">"forzar la salida del programa"</string>
     <string name="ui_stops_all_connections_and_cameras_exits_the_process_and_disables_">"Detiene todas las conexiones y cámaras, sale del proceso y desactiva el inicio automático hasta que vuelva a abrir la aplicación manualmente."</string>
     <string name="ui_exit">"Salir"</string>
