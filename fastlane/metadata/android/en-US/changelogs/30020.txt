@@ -1,0 +1,1 @@
+Legacy: segmented and rotate labels in mixed case so Disable fits beside the wider rotate pill.
