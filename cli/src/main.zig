@@ -448,6 +448,15 @@ fn parseOverrideFields(
 }
 
 fn loadOverrides(alloc: Allocator, cfg: *Config, obj: std.json.ObjectMap) void {
+    // Capture-default fields only take effect under "override";
+    // the same keys at the top level are preserved on save but
+    // never read, so call out the misplacement instead of
+    // silently ignoring it.
+    for ([_][]const u8{ "out", "facing", "width", "height", "fps", "quality", "rotation", "photo", "video" }) |key| {
+        if (obj.get(key) != null) {
+            errOut(alloc, "camera-agent: warning: config key \"{s}\" at the top level is ignored; capture defaults belong under \"override\" (e.g. \"override\": {{\"{s}\": ...}}).\n", .{ key, key });
+        }
+    }
     const v = obj.get("override") orelse return;
     var msg: ?[]u8 = null;
     cfg.ov_shared = parseOverrideFields(alloc, v, "override", &cfg.ov_facing_shared, &cfg.ov_out_shared, &msg) catch {

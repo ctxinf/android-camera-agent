@@ -1,0 +1,1 @@
+CLI: capture-default keys (out, facing, width, ...) placed at the config top level instead of under "override" now print a warning naming the misplaced key, instead of being silently ignored.
