@@ -1,0 +1,1 @@
+Back/front/disable (and on/off) are now one joined button group with no gaps and rounded outer corners only, in both apps. Legacy rotation button matches the main app: icon plus "Rotate 0°" pill.

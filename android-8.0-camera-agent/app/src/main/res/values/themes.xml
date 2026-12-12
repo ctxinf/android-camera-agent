@@ -46,4 +46,19 @@
         <item name="cornerSizeTopRight">14dp</item>
         <item name="cornerSizeBottomRight">14dp</item>
     </style>
+    <style name="ShapeAppearance.CameraAgent.SegmentedStart" parent="">
+        <item name="cornerSizeTopLeft">14dp</item>
+        <item name="cornerSizeBottomLeft">14dp</item>
+        <item name="cornerSizeTopRight">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
+    </style>
+    <style name="ShapeAppearance.CameraAgent.SegmentedMiddle" parent="">
+        <item name="cornerSize">0dp</item>
+    </style>
+    <style name="ShapeAppearance.CameraAgent.SegmentedEnd" parent="">
+        <item name="cornerSizeTopLeft">0dp</item>
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeTopRight">14dp</item>
+        <item name="cornerSizeBottomRight">14dp</item>
+    </style>
 </resources>

@@ -179,7 +179,7 @@ public class StandbyActivity extends Activity {
                 : state == CameraManager.State.OPEN ? R.color.ui_success : R.color.ui_text_secondary));
         Button rotation = (Button) findViewById(R.id.rotation);
         rotation.setSelected(settings.rotationOffset() != 0);
-        rotation.setText(settings.rotationOffset() + "°");
+        rotation.setText(getString(R.string.ui_rotate) + settings.rotationOffset() + "°");
         rotation.setCompoundDrawablesWithIntrinsicBounds(getResources().getIdentifier(
                 "ic_rotation_" + settings.rotationOffset(), "drawable", getPackageName()), 0, 0, 0);
         rotation.setContentDescription(getString(R.string.ui_rotate_clockwise_current) + settings.rotationOffset() + getString(R.string.ui_degree));
