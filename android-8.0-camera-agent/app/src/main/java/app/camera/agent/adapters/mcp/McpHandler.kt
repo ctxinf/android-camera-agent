@@ -1,6 +1,7 @@
 package app.camera.agent.adapters.mcp
 
 import android.os.Build
+import android.os.SystemClock
 import app.camera.agent.adapters.http.DummyFrameGenerator
 import app.camera.agent.domain.CameraController
 import app.camera.agent.domain.CameraState
@@ -31,6 +32,7 @@ class McpHandler(
     private val cameraController: CameraController,
     private val settingsRepository: SettingsRepository,
     private val getHardwareLevel: () -> String? = { null },
+    private val appVersion: String? = null,
     private val dummyFrameProvider: (() -> ByteArray)? = null,
 ) {
 
@@ -303,6 +305,8 @@ class McpHandler(
             cameraEnabled = config.enabled,
             androidSdk = Build.VERSION.SDK_INT,
             hardwareLevel = getHardwareLevel(),
+            appVersion = appVersion,
+            uptimeSec = SystemClock.elapsedRealtime() / 1000,
         )
 
         val jsonStr = json.encodeToString(DeviceStatus.serializer(), deviceStatus)

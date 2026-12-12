@@ -1,0 +1,1 @@
+camera-agent status 首行显示客户端版本号；两版 app 的 /api/status（及 MCP get_status）新增 appVersion 与 uptimeSec，CLI 额外以人类可读形式打印 uptime（如 3d 4h 5m 6s）。

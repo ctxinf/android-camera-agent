@@ -17,4 +17,6 @@ data class DeviceStatus(
     val cameraEnabled: Boolean,
     val androidSdk: Int,
     val hardwareLevel: String?,
+    val appVersion: String? = null,
+    val uptimeSec: Long? = null,
 )

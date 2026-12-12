@@ -68,6 +68,11 @@ class AppGraph(
         frameEncoder = frameEncoder,
         settingsRepository = settingsRepository,
         getHardwareLevel = { capabilities.firstOrNull()?.hardwareLevel },
+        appVersion = try {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        } catch (e: Exception) {
+            null
+        },
         cliAssetProvider = { name ->
             // Tarballs are embedded as .tgz (aapt would gunzip .gz
             // assets); the public download name keeps .tar.gz.

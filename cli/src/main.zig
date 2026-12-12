@@ -1602,10 +1602,36 @@ fn cmdStatus(alloc: Allocator, cfg: *const Config) u8 {
     const res = httpRequest(alloc, cfg, .GET, "/api/status", null) catch |e| return reportHttpError(alloc, cfg, e);
     defer alloc.free(res.body);
     if (!checkStatus(alloc, &res)) return fail_exit;
+    out(alloc, "clientVersion: {s}\n", .{build_options.version});
     if (!printJsonScalars(alloc, res.body)) {
         out(alloc, "{s}\n", .{std.mem.trim(u8, res.body, " \t\r\n")});
+        return 0;
+    }
+    if (jsonBodyIntField(alloc, res.body, "uptimeSec")) |sec| {
+        if (sec >= 0) {
+            const d = @divTrunc(sec, 86400);
+            const h = @divTrunc(@mod(sec, 86400), 3600);
+            const m = @divTrunc(@mod(sec, 3600), 60);
+            const s = @mod(sec, 60);
+            if (d > 0) {
+                out(alloc, "uptime: {d}d {d}h {d}m {d}s\n", .{ d, h, m, s });
+            } else if (h > 0) {
+                out(alloc, "uptime: {d}h {d}m {d}s\n", .{ h, m, s });
+            } else if (m > 0) {
+                out(alloc, "uptime: {d}m {d}s\n", .{ m, s });
+            } else {
+                out(alloc, "uptime: {d}s\n", .{s});
+            }
+        }
     }
     return 0;
+}
+
+fn jsonBodyIntField(alloc: Allocator, body: []const u8, field: []const u8) ?i64 {
+    const parsed = std.json.parseFromSlice(std.json.Value, alloc, body, .{}) catch return null;
+    defer parsed.deinit();
+    if (parsed.value != .object) return null;
+    return jsonIntField(parsed.value.object, field);
 }
 
 /// Build a POST /api/camera JSON body from the camera config flags

@@ -1,0 +1,1 @@
+camera-agent status now shows the client version first, and both apps report appVersion and uptimeSec in /api/status (and MCP get_status); the CLI prints uptime in human form (e.g. 3d 4h 5m 6s).

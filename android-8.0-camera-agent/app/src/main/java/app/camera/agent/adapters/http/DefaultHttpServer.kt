@@ -50,6 +50,7 @@ class DefaultHttpServer(
     private val frameEncoder: FrameEncoder,
     private val settingsRepository: SettingsRepository,
     private val getHardwareLevel: () -> String? = { null },
+    private val appVersion: String? = null,
     private val cliAssetProvider: (String) -> ByteArray? = { null },
     private val panelAssetProvider: () -> ByteArray? = { null },
     private val dummyFrameProvider: (() -> ByteArray)? = null,
@@ -58,6 +59,7 @@ class DefaultHttpServer(
         cameraController = cameraController,
         settingsRepository = settingsRepository,
         getHardwareLevel = getHardwareLevel,
+        appVersion = appVersion,
         dummyFrameProvider = dummyFrameProvider,
     ),
 ) : HttpServer {
@@ -662,6 +664,8 @@ class DefaultHttpServer(
             cameraEnabled = config.enabled,
             androidSdk = Build.VERSION.SDK_INT,
             hardwareLevel = getHardwareLevel(),
+            appVersion = appVersion,
+            uptimeSec = SystemClock.elapsedRealtime() / 1000,
         )
 
         val jsonStr = json.encodeToString(DeviceStatus.serializer(), deviceStatus)

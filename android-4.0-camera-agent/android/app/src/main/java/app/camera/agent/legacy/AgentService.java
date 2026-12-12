@@ -73,6 +73,14 @@ public class AgentService extends Service {
     }
 
     @Override
+    private String appVersion() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     public void onCreate() {
         super.onCreate();
         settings = new Settings(this);
@@ -109,7 +117,7 @@ public class AgentService extends Service {
         applyCameraSettings();
         deviceStatus = new DeviceStatus(this, cameraManager, settings);
 
-        httpServer = new HttpServer(settings.httpPort(), cameraManager, settings, deviceStatus, getAssets());
+        httpServer = new HttpServer(settings.httpPort(), cameraManager, settings, deviceStatus, getAssets(), appVersion());
         if ((settings.httpEnabled() || settings.mcpEnabled())) httpServer.start();
 
         mqttPublisher = new MqttStatusPublisher(this, settings, deviceStatus, cameraManager);
@@ -215,7 +223,7 @@ public class AgentService extends Service {
                     Thread.currentThread().interrupt();
                     return;
                 }
-                HttpServer fresh = new HttpServer(settings.httpPort(), cameraManager, settings, deviceStatus, getAssets());
+                HttpServer fresh = new HttpServer(settings.httpPort(), cameraManager, settings, deviceStatus, getAssets(), appVersion());
                 if ((settings.httpEnabled() || settings.mcpEnabled())) fresh.start();
                 httpServer = fresh;
                 Log.i("http server restarted on :" + settings.httpPort());

@@ -50,6 +50,7 @@ public class HttpServer implements Runnable {
     private final app.camera.agent.legacy.DeviceStatus deviceStatus;
     private final McpServer mcpServer;
     private final android.content.res.AssetManager assets;
+    private final String appVersion;
 
     private volatile boolean running;
     private ServerSocket serverSocket;
@@ -58,12 +59,13 @@ public class HttpServer implements Runnable {
 
     public HttpServer(int port, CameraManager cameraManager, Settings settings,
                       app.camera.agent.legacy.DeviceStatus deviceStatus,
-                      android.content.res.AssetManager assets) {
+                      android.content.res.AssetManager assets, String appVersion) {
         this.port = port;
         this.cameraManager = cameraManager;
         this.settings = settings;
         this.deviceStatus = deviceStatus;
         this.assets = assets;
+        this.appVersion = appVersion;
         this.mcpServer = new McpServer(cameraManager, settings);
     }
 
@@ -723,6 +725,8 @@ public class HttpServer implements Runnable {
         status.put("snapshot", Boolean.TRUE);
         status.put("mjpeg", Boolean.TRUE);
         status.put("h264", Boolean.FALSE);
+        if (appVersion != null) status.put("appVersion", appVersion);
+        status.put("uptimeSec", Long.valueOf(android.os.SystemClock.elapsedRealtime() / 1000));
         byte[] body = app.camera.agent.legacy.json.Json.write(status).getBytes("UTF-8");
 
         StringBuilder h = new StringBuilder();
