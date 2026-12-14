@@ -2,7 +2,7 @@
 
 [中文](README.zh.md) · [User guide](DETAIL.md) · [Download APK](https://github.com/ctxinf/android-camera-agent/releases)
 
-Turn a spare Android phone into an on-demand camera. View and control it yourself, let an AI agent use it through MCP, or connect it to Home Assistant.
+Turn a spare Android phone into an on-demand camera. View and control it yourself, let an AI agent use it through CLI or MCP, or connect it to Home Assistant.
 
 ![Android Camera Agent — an on-demand camera for you, AI agents, and Home Assistant](assets/branding/readme-hero.png)
 
